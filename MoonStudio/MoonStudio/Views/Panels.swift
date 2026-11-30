@@ -453,7 +453,7 @@ struct OptimizePanel: View {
                         Button {
                             beforeScore = beforeScore ?? doc.report?.score
                             log = doc.apply(actions)
-                            plan = nil
+                            self.plan = nil
                         } label: {
                             Label("执行已勾选的 \(actions.filter(\.enabled).count) 项", systemImage: "bolt.fill")
                                 .frame(maxWidth: .infinity)
