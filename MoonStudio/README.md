@@ -1,0 +1,76 @@
+# Moon Studio · iOS 3D 模型管理与 AI 优化
+
+原生 SwiftUI 应用，界面使用 iOS 26 的 Liquid Glass。用于导入、查看、编辑、优化和导出 3D 模型，支持骨骼与动画。
+
+## 功能
+
+| 模块 | 内容 |
+| --- | --- |
+| 模型库 | 从「文件」导入（可多选，带上 glTF 的 `.bin` 和贴图、OBJ 的 `.mtl`）；自动生成缩略图和评分；搜索、按格式筛选、收藏、重命名、复制、标签和备注 |
+| 视口 | SceneKit 轨道相机，点选网格，自带 PBR 环境光，可开渲染统计 |
+| 体检 | 统计三角面、顶点、Draw Call、材质（含重复材质）、贴图尺寸和显存、骨骼数、单顶点影响数、变形目标、动画、尺寸和落地情况，按目标平台打 0–100 分 |
+| 编辑 | 节点树（显示/隐藏、删除）、位置/旋转/缩放、PBR 材质（基础色、金属度、粗糙度、自发光、不透明度、双面） |
+| 骨骼 | 骨骼层级树；视口内显示关节和骨段（随动画运动）；选中骨骼后摆姿势；重置为绑定姿态 |
+| 动画 | 列出所有片段，可播放、暂停、停止，调速度，设置循环 |
+| AI 优化 | Claude 根据体检报告和你的目标生成结构化方案；也可以用离线的本地规则，或手动添加动作。每个动作可以勾选、调参数后再执行，执行后显示前后评分 |
+| 导出 | USDZ / SCN（保留骨骼和动画）、USDA / USDC / OBJ / PLY / STL，可通过系统分享发送；也可以分享原始文件 |
+
+编辑结果另存为 `edited.scn`，**原始文件不会被覆盖**，随时可以「还原为原始文件」。
+
+### 优化动作
+
+`remove_empty_nodes` 清理空节点 · `merge_duplicate_materials` 合并重复材质 · `decimate_static_meshes` 静态网格减面（顶点聚类，**不会动蒙皮网格**）· `downscale_textures` 缩小贴图 · `compress_textures` JPEG 压缩不透明贴图 · `normalize_scale` 统一高度 · `ground_and_center` 落地居中
+
+### 格式
+
+| | 格式 | 骨骼 / 动画 |
+| --- | --- | --- |
+| 导入 | GLB、glTF（GLTFKit2） | ✅ |
+| 导入 | USDZ、USD、USDA、USDC、SCN（SceneKit） | ✅ |
+| 导入 | OBJ、STL、PLY、ABC（ModelIO） | — |
+| 导出 | USDZ、SCN | ✅ |
+| 导出 | USDA、USDC、OBJ、PLY、STL | 仅网格 |
+
+FBX、DAE、BLEND 在 iOS 上没有原生解析器。导入这些文件时，应用会提示先在 Blender 中导出 GLB，或用 Reality Converter 转成 USDZ。
+
+## Claude 接入
+
+- 在「设置」中填入 Anthropic API Key，保存在钥匙串里。
+- 默认模型是 `claude-opus-5-5`，也可以选 Sonnet 5.5 或 Haiku 5.5。
+- 请求使用 `output_config.format`（JSON Schema 结构化输出），只能返回上面列出的动作。Opus 和 Sonnet 会开启服务端拒答回退（`fallbacks: "default"`）。
+- **只发送统计数据**（面数、贴图尺寸、骨骼数等），不上传模型文件。
+
+## 构建
+
+需要 Xcode 26 和 iOS 26 SDK。
+
+```bash
+brew install xcodegen
+cd MoonStudio
+xcodegen generate
+open MoonStudio.xcodeproj
+```
+
+在 Signing & Capabilities 里选择你的 Team，然后运行。依赖 [GLTFKit2](https://github.com/warrenm/GLTFKit2) 0.5.15，通过 Swift Package Manager 自动拉取。
+
+测试会用仓库里的 `Seraph/Moon-Seraph.glb`（30 根骨骼，带 `Wings_Fold_Spread` 动画）跑完整流程：加载 → 体检 → 骨骼 → 优化（骨骼和动画不能丢）→ 存 SCN 再读回 → 导出 USDZ/OBJ → 缩略图。
+
+```bash
+xcodebuild test -project MoonStudio.xcodeproj -scheme MoonStudio \
+  -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+GitHub Actions（`.github/workflows/ios.yml`）在 macOS 26 上执行同样的构建和测试。
+
+## 目录
+
+```
+MoonStudio/
+├── project.yml                 XcodeGen 工程定义
+├── MoonStudio/
+│   ├── App/                    入口、TabView
+│   ├── Models/                 ModelRecord (SwiftData)、格式、体检报告、SceneDocument
+│   ├── Services/               加载、体检、优化/减面、骨骼与动画、导出与缩略图、Claude
+│   └── Views/                  模型库、详情视口与玻璃工具栏、各面板、设置
+└── MoonStudioTests/            端到端流程测试
+```

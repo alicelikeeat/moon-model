@@ -1,0 +1,75 @@
+name: MoonStudio
+options:
+  bundleIdPrefix: com.moonmodel
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+packages:
+  GLTFKit2:
+    url: https://github.com/warrenm/GLTFKit2
+    exactVersion: 0.5.15
+targets:
+  MoonStudio:
+    type: application
+    platform: iOS
+    sources:
+      - path: MoonStudio
+    dependencies:
+      - package: GLTFKit2
+      - sdk: SceneKit.framework
+      - sdk: ModelIO.framework
+    info:
+      path: MoonStudio/Info.plist
+      properties:
+        CFBundleDisplayName: Moon Studio
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moonmodel.studio
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+  MoonStudioTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: MoonStudioTests
+      - path: ../Seraph/Moon-Seraph.glb
+        buildPhase: resources
+    dependencies:
+      - target: MoonStudio
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moonmodel.studio.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  MoonStudio:
+    build:
+      targets:
+        MoonStudio: all
+        MoonStudioTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MoonStudioTests

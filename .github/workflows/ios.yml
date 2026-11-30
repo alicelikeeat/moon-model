@@ -1,0 +1,41 @@
+name: iOS
+
+on:
+  push:
+    paths:
+      - "MoonStudio/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "MoonStudio/**"
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode
+        run: xcodebuild -version && xcrun simctl list runtimes
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: MoonStudio
+        run: xcodegen generate
+      - name: Pick simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS-26' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      - name: Build and test
+        working-directory: MoonStudio
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MoonStudio.xcodeproj \
+            -scheme MoonStudio \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning: .*MoonStudio|Test Case|Executed|BUILD|Seraph report" || true
+          test ${PIPESTATUS[0]} -eq 0
