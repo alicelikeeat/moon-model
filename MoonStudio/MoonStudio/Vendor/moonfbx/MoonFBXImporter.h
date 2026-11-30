@@ -12,6 +12,6 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 /// 注册 GLTFKit2 的 Draco 解码插件。返回 Draco 库是否已编译进来。
-BOOL MoonRegisterDracoDecompressor(void);
+FOUNDATION_EXTERN BOOL MoonRegisterDracoDecompressor(void);
 
 NS_ASSUME_NONNULL_END
