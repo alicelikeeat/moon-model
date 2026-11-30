@@ -53,7 +53,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                    LabeledContent("版本", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")（build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "-")）")
                 }
             }
             .navigationTitle("设置")

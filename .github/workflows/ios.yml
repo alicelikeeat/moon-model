@@ -75,6 +75,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath DerivedData \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > ipa-build.log 2>&1 || status=$?
           grep -E "error:|BUILD" ipa-build.log || true
           exit $status
@@ -85,29 +86,50 @@ jobs:
           APP=DerivedData/Build/Products/Release-iphoneos/MoonStudio.app
           test -d "$APP"
           VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
-          NAME="MoonStudio-${VERSION}-${GITHUB_RUN_NUMBER}-unsigned.ipa"
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist")
+          test "$BUILD" = "$GITHUB_RUN_NUMBER"
+          NAME="MoonStudio-${VERSION}-unsigned.ipa"
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
           zip -qry "$NAME" Payload
           ls -lh "$NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: MoonStudio-unsigned-ipa
           path: MoonStudio/${{ steps.pkg.outputs.name }}
           if-no-files-found: error
-      - name: Publish prerelease
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: moonstudio-v${{ steps.pkg.outputs.version }}-build${{ github.run_number }}
+          tag_name: moonstudio-v${{ steps.pkg.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: Moon Studio ${{ steps.pkg.outputs.version }} (build ${{ github.run_number }}) · 未签名
-          prerelease: true
+          name: Moon Studio ${{ steps.pkg.outputs.version }}（build ${{ steps.pkg.outputs.build }}）
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
           files: MoonStudio/${{ steps.pkg.outputs.name }}
           body: |
-            未签名 IPA（Release，arm64，iOS 26+）。安装前需要自行签名，例如：
-            - AltStore / SideStore / Sideloadly 用 Apple ID 签名安装
-            - TrollStore（支持的系统版本）直接安装
-            - `codesign` / Xcode 用你自己的证书和描述文件重签
+            ## Moon Studio ${{ steps.pkg.outputs.version }}（build ${{ steps.pkg.outputs.build }}）
 
-            构建提交：${{ github.sha }}
+            未签名 IPA（Release，arm64，iOS 26+）。安装前需要自行签名：AltStore / SideStore / Sideloadly（Apple ID）、TrollStore，或用自己的证书重签。
+            Unsigned IPA (Release, arm64, iOS 26+). Sign before installing: AltStore / SideStore / Sideloadly (Apple ID), TrollStore, or re-sign with your own certificate.
+
+            ### 新功能 / What's new
+            - 支持 Tripo 等 AI 工具导出的 GLB：Draco / Meshopt 压缩、WebP 贴图
+              GLB from Tripo and other AI tools: Draco / Meshopt compression, WebP textures
+            - 支持 FBX（骨骼、蒙皮、动画、嵌入或外部贴图）和包含模型的 ZIP 包
+              FBX (bones, skinning, animation, embedded or external textures) and ZIP packages
+            - 按文件内容识别真实格式，扩展名错误也能打开
+              Detects the real format from file contents, so mislabeled files still open
+            - 换用系统原生文件选择器，修复「打开」按钮无响应；导入显示进度，失败给出具体原因
+              Native document picker fixes the unresponsive Open button; import shows progress and explains failures
+
+            ### 已知限制 / Known limitations
+            - USDZ 导出暂时关闭（iOS 26 系统 USD 库崩溃），编辑结果以 SCN 保存
+              USDZ export is disabled (crashes inside the iOS 26 system USD library); edits are saved as SCN
+            - FBX 每顶点最多 4 个骨骼影响，暂不导入表情变形（morph target）
+              FBX keeps up to 4 bone influences per vertex; morph targets are not imported yet
+
+            构建提交 / Commit: ${{ github.sha }}
