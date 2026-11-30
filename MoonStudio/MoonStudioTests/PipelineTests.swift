@@ -58,19 +58,37 @@ final class PipelineTests: XCTestCase {
         XCTAssertGreaterThan(after, 0)
     }
 
-    func testSaveAndExportRoundTrip() async throws {
+    func testSaveSCNRoundTrip() async throws {
         let scene = try await SceneLoader.load(url: seraphURL())
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let scn = dir.appending(path: "edited.scn")
+        print("STEP write scn")
         try SceneExporter.write(scene, to: scn)
+        print("STEP reload scn", ModelStorage.fileSize(scn))
         let reloaded = try await SceneLoader.load(url: scn)
         XCTAssertEqual(SceneQuery.bones(reloaded).count, 30)
+        XCTAssertFalse(AnimationLibrary.collect(reloaded).isEmpty)
+    }
 
-        for format in [ExportFormat.usdz, .obj] where format.isAvailable {
-            let url = try SceneExporter.export(scene, name: "Seraph", format: format)
-            XCTAssertGreaterThan(ModelStorage.fileSize(url), 0, format.rawValue)
-        }
+    func testExportUSDZ() async throws {
+        let scene = try await SceneLoader.load(url: seraphURL())
+        print("STEP export usdz")
+        let url = try SceneExporter.export(scene, name: "Seraph", format: .usdz)
+        XCTAssertGreaterThan(ModelStorage.fileSize(url), 0)
+    }
+
+    func testExportOBJ() async throws {
+        let scene = try await SceneLoader.load(url: seraphURL())
+        try XCTSkipUnless(ExportFormat.obj.isAvailable)
+        print("STEP export obj")
+        let url = try SceneExporter.export(scene, name: "Seraph", format: .obj)
+        XCTAssertGreaterThan(ModelStorage.fileSize(url), 0)
+    }
+
+    func testThumbnail() async throws {
+        let scene = try await SceneLoader.load(url: seraphURL())
+        print("STEP thumbnail")
         XCTAssertNotNil(Thumbnailer.snapshot(scene))
     }
 
