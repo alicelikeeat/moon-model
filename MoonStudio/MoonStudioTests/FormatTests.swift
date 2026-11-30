@@ -95,4 +95,47 @@ final class FormatTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("没有可识别的模型"), error.localizedDescription)
         }
     }
+
+    /// Tripo 下载的文件扩展名可能与内容不符：按内容识别。
+    func testMislabeledFilesAreDetectedByContent() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        // ZIP 被命名成 .glb
+        let fakeGLB = dir.appending(path: "tripo_convert_zip.glb")
+        try FileManager.default.copyItem(at: fixture("samba-fbx.zip"), to: fakeGLB)
+        XCTAssertEqual(FileSniffer.detect(fakeGLB), .zip)
+        let zipBundle = try XCTUnwrap(ModelStorage.importFiles([fakeGLB]).first)
+        XCTAssertEqual(zipBundle.format, .fbx)
+        _ = try await SceneLoader.load(url: zipBundle.mainURL)
+
+        // GLB 被命名成 .fbx
+        let fakeFBX = dir.appending(path: "tripo_convert_glb.fbx")
+        try FileManager.default.copyItem(at: fixture("tripo-style-draco-webp.glb"), to: fakeFBX)
+        let glbBundle = try XCTUnwrap(ModelStorage.importFiles([fakeFBX]).first)
+        XCTAssertEqual(glbBundle.format, .glb)
+        XCTAssertEqual(glbBundle.mainURL.pathExtension, "glb")
+        let scene = try await SceneLoader.load(url: glbBundle.mainURL)
+        XCTAssertEqual(SceneAnalyzer.analyze(scene, profile: .mobile).bones, 24)
+
+        // 没有扩展名的 GLB
+        let noExt = dir.appending(path: "download")
+        try FileManager.default.copyItem(at: fixture("fox-meshopt.glb"), to: noExt)
+        XCTAssertEqual(try XCTUnwrap(ModelStorage.importFiles([noExt]).first).format, .glb)
+
+        // 下载失败得到的网页
+        let html = dir.appending(path: "expired.glb")
+        try Data("<!DOCTYPE html><html><body>Link expired</body></html>".utf8).write(to: html)
+        XCTAssertThrowsError(try ModelStorage.importFiles([html])) { error in
+            XCTAssertTrue(error.localizedDescription.contains("网页"), error.localizedDescription)
+        }
+
+        // 空文件（iCloud 未下载）
+        let empty = dir.appending(path: "empty.glb")
+        try Data().write(to: empty)
+        XCTAssertThrowsError(try ModelStorage.importFiles([empty])) { error in
+            XCTAssertTrue(error.localizedDescription.contains("空文件"), error.localizedDescription)
+        }
+        for b in [zipBundle, glbBundle] { try? FileManager.default.removeItem(at: ModelStorage.root.appending(path: b.folderName)) }
+    }
 }

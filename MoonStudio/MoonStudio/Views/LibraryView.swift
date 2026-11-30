@@ -70,7 +70,7 @@ struct LibraryView: View {
                           allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls): Task { await importModels(urls) }
-                case .failure(let error): errorMessage = error.localizedDescription
+                case .failure(let error): errorMessage = "文件选择失败：\(error.localizedDescription)"
                 }
             }
             .onChange(of: incoming) {
@@ -87,8 +87,10 @@ struct LibraryView: View {
                         .glassEffect(.regular, in: .rect(cornerRadius: 20))
                 }
             }
-            .alert("导入失败", isPresented: .constant(errorMessage != nil), presenting: errorMessage) { _ in
-                Button("好") { errorMessage = nil }
+            .alert("导入失败", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
+                   presenting: errorMessage) { message in
+                Button("复制原因") { UIPasteboard.general.string = message; errorMessage = nil }
+                Button("好", role: .cancel) { errorMessage = nil }
             } message: { Text($0) }
             .alert("重命名", isPresented: .constant(renaming != nil)) {
                 TextField("名称", text: $newName)
@@ -168,27 +170,44 @@ struct LibraryView: View {
     private func importModels(_ urls: [URL]) async {
         importing = true
         defer { importing = false }
+        // 等文件选择器完全收起，避免错误提示被吞掉
+        try? await Task.sleep(for: .milliseconds(400))
+        var failures: [String] = []
+        let bundles: [ModelStorage.ImportedBundle]
         do {
-            let bundles = try ModelStorage.importFiles(urls)
-            for bundle in bundles {
+            bundles = try ModelStorage.importFiles(urls)
+        } catch {
+            errorMessage = describe(urls, error)
+            return
+        }
+        for bundle in bundles {
+            do {
+                let scene = try await SceneLoader.load(url: bundle.mainURL)
                 let record = ModelRecord(name: bundle.mainURL.deletingPathExtension().lastPathComponent,
                                          format: bundle.format,
                                          folderName: bundle.folderName,
                                          mainFileName: bundle.mainRelativePath,
                                          fileSize: bundle.size)
-                do {
-                    let scene = try await SceneLoader.load(url: bundle.mainURL)
-                    record.apply(SceneAnalyzer.analyze(scene, profile: profile))
-                    record.thumbnail = Thumbnailer.snapshot(scene)
-                } catch {
-                    errorMessage = "\(record.name)：\(error.localizedDescription)"
-                }
+                record.apply(SceneAnalyzer.analyze(scene, profile: profile))
+                record.thumbnail = Thumbnailer.snapshot(scene)
                 context.insert(record)
+            } catch {
+                try? FileManager.default.removeItem(at: ModelStorage.root.appending(path: bundle.folderName))
+                failures.append(describe([bundle.mainURL], error, format: bundle.format))
             }
-            try? context.save()
-        } catch {
-            errorMessage = error.localizedDescription
         }
+        try? context.save()
+        if !failures.isEmpty { errorMessage = failures.joined(separator: "\n\n") }
+    }
+
+    /// 带上文件名、大小、实际格式的错误说明，方便定位原因。
+    private func describe(_ urls: [URL], _ error: Error, format: ModelFormat? = nil) -> String {
+        let files = urls.prefix(3).map { url -> String in
+            let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+            let kind = FileSniffer.detect(url)
+            return "\(url.lastPathComponent)（\(bytes.fileSizeText)，内容是 \(kind.label)\(format.map { "，按 \($0.displayName) 解析" } ?? "")）"
+        }.joined(separator: "、")
+        return "文件：\(files)\n原因：\(error.localizedDescription)"
     }
 
     private func duplicate(_ record: ModelRecord) {

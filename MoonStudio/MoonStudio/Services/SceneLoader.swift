@@ -79,7 +79,10 @@ enum SceneLoader {
                     continuation.resume(returning: scene)
                 } else if status == .error {
                     resumed = true
-                    continuation.resume(throwing: SceneLoaderError.failed(maybeError?.localizedDescription ?? "glTF 解析失败"))
+                    let root = GLTFInspector.json(url)
+                    let used = (root?["extensionsUsed"] as? [String])?.joined(separator: ", ") ?? "无"
+                    let detail = maybeError?.localizedDescription ?? "未知错误"
+                    continuation.resume(throwing: SceneLoaderError.failed("glTF 解析失败：\(detail)（使用的扩展：\(used)）"))
                 }
             }
         }
