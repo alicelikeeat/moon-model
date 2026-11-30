@@ -60,7 +60,11 @@ xcodebuild test -project MoonStudio.xcodeproj -scheme MoonStudio \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-GitHub Actions（`.github/workflows/ios.yml`）在 macOS 26 上执行同样的构建和测试。
+GitHub Actions（`.github/workflows/ios.yml`）在 macOS 26 上执行同样的构建和测试。测试通过后，`unsigned-ipa` 任务构建 Release 版未签名 IPA，上传为构建产物，并发布到 GitHub Releases 的预发布版本。
+
+### 安装未签名 IPA
+
+从 Releases 下载 `MoonStudio-*-unsigned.ipa`。IPA 没有签名，不能直接安装。可以选择：AltStore / SideStore / Sideloadly 用 Apple ID 签名，TrollStore 直接安装，或者用自己的证书重签。
 
 ## 目录
 

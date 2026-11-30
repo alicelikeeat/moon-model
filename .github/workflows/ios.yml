@@ -39,3 +39,64 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee build.log | grep -E "error:|warning: .*MoonStudio|Test Case|Executed|BUILD|Seraph report" || true
           test ${PIPESTATUS[0]} -eq 0
+
+  unsigned-ipa:
+    needs: build-and-test
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: MoonStudio
+        run: xcodegen generate
+      - name: Build Release for device (unsigned)
+        working-directory: MoonStudio
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project MoonStudio.xcodeproj \
+            -scheme MoonStudio \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee ipa-build.log | grep -E "error:|BUILD" || true
+          test ${PIPESTATUS[0]} -eq 0
+      - name: Package IPA
+        id: pkg
+        working-directory: MoonStudio
+        run: |
+          APP=DerivedData/Build/Products/Release-iphoneos/MoonStudio.app
+          test -d "$APP"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
+          NAME="MoonStudio-${VERSION}-${GITHUB_RUN_NUMBER}-unsigned.ipa"
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          zip -qry "$NAME" Payload
+          ls -lh "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoonStudio-unsigned-ipa
+          path: MoonStudio/${{ steps.pkg.outputs.name }}
+          if-no-files-found: error
+      - name: Publish prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: moonstudio-v${{ steps.pkg.outputs.version }}-build${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Moon Studio ${{ steps.pkg.outputs.version }} (build ${{ github.run_number }}) · 未签名
+          prerelease: true
+          files: MoonStudio/${{ steps.pkg.outputs.name }}
+          body: |
+            未签名 IPA（Release，arm64，iOS 26+）。安装前需要自行签名，例如：
+            - AltStore / SideStore / Sideloadly 用 Apple ID 签名安装
+            - TrollStore（支持的系统版本）直接安装
+            - `codesign` / Xcode 用你自己的证书和描述文件重签
+
+            构建提交：${{ github.sha }}

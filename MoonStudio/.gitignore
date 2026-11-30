@@ -1,3 +1,6 @@
 MoonStudio.xcodeproj/
 build.log
 DerivedData/
+ipa-build.log
+Payload/
+*.ipa
