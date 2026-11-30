@@ -205,7 +205,8 @@ enum FileSniffer {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        return try? handle.read(upToCount: count)
+        // 读到文件末尾时 read(upToCount:) 返回 nil，空文件要当作空数据
+        return (try? handle.read(upToCount: count)) ?? Data()
     }
 
     static func detect(_ url: URL) -> Kind {
