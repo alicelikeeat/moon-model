@@ -60,6 +60,47 @@ enum MotionToMove {
         return (out, outTimes)
     }
 
+    /// One Euro 滤波（Casiez 2012），正向 + 反向各跑一遍取平均以消除延迟。
+    /// 速度越快截止频率越高：静止时强力去抖，快速出拳时几乎不平滑。
+    static func oneEuro(_ frames: [BodyFrame], times: [Double], minCutoff: Float = 1.5, beta: Float = 1.2, dCutoff: Float = 1.0) -> [BodyFrame] {
+        guard frames.count > 2 else { return frames }
+        func alpha(_ cutoff: Float, _ dt: Float) -> Float {
+            let tau = 1 / (2 * Float.pi * cutoff)
+            return 1 / (1 + tau / max(dt, 1e-4))
+        }
+        func pass(_ order: [Int]) -> [BodyFrame] {
+            var out = frames
+            for p in BodyPoint.allCases {
+                var prevX: SIMD3<Float>?
+                var prevDx = SIMD3<Float>(repeating: 0)
+                var prevT = 0.0
+                for i in order {
+                    guard let x = frames[i][p] else { continue }
+                    guard let px = prevX else { prevX = x; prevT = times[i]; continue }
+                    let dt = Float(abs(times[i] - prevT))
+                    let dx = (x - px) / max(dt, 1e-4)
+                    let edx = simd_mix(prevDx, dx, SIMD3(repeating: alpha(dCutoff, dt)))
+                    let cutoff = minCutoff + beta * simd_length(edx)
+                    let filtered = simd_mix(px, x, SIMD3(repeating: alpha(cutoff, dt)))
+                    out[i][p] = filtered
+                    prevX = filtered
+                    prevDx = edx
+                    prevT = times[i]
+                }
+            }
+            return out
+        }
+        let forward = pass(Array(frames.indices))
+        let backward = pass(Array(frames.indices.reversed()))
+        return frames.indices.map { i in
+            var f: BodyFrame = [:]
+            for p in BodyPoint.allCases {
+                if let a = forward[i][p], let b = backward[i][p] { f[p] = (a + b) / 2 } else { f[p] = frames[i][p] }
+            }
+            return f
+        }
+    }
+
     /// 居中滑动平均（半径 r 帧）。
     static func smooth(_ frames: [BodyFrame], radius r: Int) -> [BodyFrame] {
         guard r > 0, frames.count > 2 else { return frames }
@@ -82,7 +123,8 @@ enum MotionToMove {
     static func build(frames raw: [BodyFrame?], times rawTimes: [Double], fps: Double, options: Options = Options()) throws -> Output {
         let (filled, times) = fillGaps(raw, times: rawTimes)
         guard filled.count >= 4 else { throw BuildError.tooFewFrames }
-        let frames = smooth(filled, radius: fps > 45 ? 2 : 1)
+        // 自适应平滑：慢动作时去抖，出拳 / 出腿的高速段几乎不平滑，保留打击的峰值
+        let frames = oneEuro(filled, times: times)
 
         // 「上」：第一帧脚踝中点 → 颈（站立线），比躯干方向更接近重力方向
         let f0 = frames[0]
@@ -106,7 +148,7 @@ enum MotionToMove {
             dense.append(s)
             last = s
         }
-        dense = unwrapAndSmooth(dense, radius: fps > 45 ? 2 : 1)
+        dense = unwrapAndSmooth(dense, radius: 0)
 
         // 命中帧：手 / 脚相对身体速度最快之后、伸展最远的那一帧
         let (impact, effector) = findImpact(frames: frames, times: times, retargeter: retargeter, mirror: options.mirror)

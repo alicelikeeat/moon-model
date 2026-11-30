@@ -60,12 +60,14 @@ final class VideoImitationTests: XCTestCase {
         var retargeter = try XCTUnwrap(PoseRetargeter(reference: bodyFrame(m)))
         let jab = MoveEvaluator(MovePresets.moves.first { $0.id == "jab" }!).sample(at: 0.1).pose
         m.apply(pose: jab)
+        let original = m.fistL.simdWorldPosition
         let r = try XCTUnwrap(retargeter.retarget(bodyFrame(m), mirror: true))
-        // 镜像后用右手出拳
+        // 镜像后用右手出拳：右拳位置 = 原左拳位置的左右镜像
         let check = Mannequin(showHandles: false)
         check.apply(pose: r.pose, body: r.body, rot: r.rot)
-        XCTAssertGreaterThan(check.fistR.simdWorldPosition.z, 0.45)
-        XCTAssertLessThan(check.fistR.simdWorldPosition.x, 0, "右手在 −X 侧")
+        let fist = check.fistR.simdWorldPosition
+        XCTAssertGreaterThan(fist.z, 0.45)
+        XCTAssertLessThan(simd_distance(fist, SIMD3(-original.x, original.y, original.z)), 0.03)
 
         var partial = bodyFrame(m)
         partial[.wristL] = nil
@@ -108,7 +110,7 @@ final class VideoImitationTests: XCTestCase {
         let gen = Mannequin(showHandles: false)
         gen.apply(MoveEvaluator(out.move, juice: false).sample(at: out.move.impact))
         // 「上」方向由第一帧站立线估计（与真实视频相同的做法），站姿略前倾会带来几厘米偏差
-        XCTAssertLessThan(simd_distance(gen.fistR.simdWorldPosition, expected), 0.12)
+        XCTAssertLessThan(simd_distance(gen.fistR.simdWorldPosition, expected), 0.1)
     }
 
     func testKeyframeReductionKeepsImpactAndEnds() {
