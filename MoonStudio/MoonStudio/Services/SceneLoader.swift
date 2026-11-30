@@ -21,13 +21,21 @@ enum SceneLoaderError: LocalizedError {
 
 /// 把各种格式统一加载成 SCNScene（骨骼 → SCNSkinner，动画 → SCNAnimationPlayer）。
 enum SceneLoader {
+    /// Draco 解码插件只需注册一次。
+    static let dracoAvailable: Bool = MoonRegisterDracoDecompressor()
+
     static func load(url: URL) async throws -> SCNScene {
         let ext = url.pathExtension.lowercased()
         guard let format = ModelFormat(rawValue: ext) else { throw SceneLoaderError.unsupported(ext) }
         switch format {
         case .glb, .gltf:
+            _ = dracoAvailable
             try GLTFInspector.checkSupported(url)
             return try await loadGLTF(url)
+        case .fbx:
+            return try await Task.detached(priority: .userInitiated) {
+                try MoonFBXImporter.scene(with: url)
+            }.value
         case .scn, .usdz, .usd, .usda, .usdc:
             // SceneKit 原生读取 USD，保留 UsdSkel 骨骼与动画
             do {
@@ -80,12 +88,12 @@ enum SceneLoader {
 
 /// 加载前读取 glTF 的 JSON 头，提前发现 GLTFKit2 解不了的压缩扩展。
 enum GLTFInspector {
-    static let unsupported: [String: String] = [
-        "KHR_draco_mesh_compression": "Draco 网格压缩",
-        "EXT_meshopt_compression": "Meshopt 压缩",
-        "KHR_meshopt_compression": "Meshopt 压缩",
-        "KHR_texture_basisu": "KTX2 / Basis 贴图",
-    ]
+    /// GLTFKit2 原生支持 EXT_meshopt_compression；Draco 由 MoonDracoDecompressor 插件解码。
+    static var unsupported: [String: String] {
+        var map = ["KHR_texture_basisu": "KTX2 / Basis 贴图"]
+        if !SceneLoader.dracoAvailable { map["KHR_draco_mesh_compression"] = "Draco 网格压缩" }
+        return map
+    }
 
     static func json(_ url: URL) -> [String: Any]? {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
@@ -108,7 +116,7 @@ enum GLTFInspector {
         if !blocked.isEmpty {
             throw SceneLoaderError.failed("""
             这个模型使用了\(Set(blocked).sorted().joined(separator: "、"))，iOS 端暂时无法解码。
-            请在导出时关闭压缩（Tripo 等工具选择「未压缩 GLB」），或用 Blender 导入后重新导出 GLB（不勾选 Compression）。
+            请在导出时选择 PNG/JPG 贴图，或用 Blender 导入后重新导出 GLB。
             """)
         }
     }

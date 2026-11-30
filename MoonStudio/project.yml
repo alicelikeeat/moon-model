@@ -14,14 +14,26 @@ packages:
   GLTFKit2:
     url: https://github.com/warrenm/GLTFKit2
     exactVersion: 0.5.15
+  DracoSwift:
+    url: https://github.com/warrenm/DracoSwift
+    exactVersion: 1.5.7
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    exactVersion: 0.9.19
 targets:
   MoonStudio:
     type: application
     platform: iOS
     sources:
       - path: MoonStudio
+        excludes:
+          - "Vendor/ufbx/ufbx.c"
+      - path: MoonStudio/Vendor/ufbx/ufbx.c
+        compilerFlags: ["-w", "-O2"]
     dependencies:
       - package: GLTFKit2
+      - package: DracoSwift
+      - package: ZIPFoundation
       - sdk: SceneKit.framework
       - sdk: ModelIO.framework
     info:
@@ -69,11 +81,17 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [abc]
               public.mime-type: [application/octet-stream]
+          - UTTypeIdentifier: com.autodesk.fbx
+            UTTypeDescription: FBX 3D 模型
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [fbx]
+              public.mime-type: [application/octet-stream]
         CFBundleDocumentTypes:
           - CFBundleTypeName: 3D Model
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [org.khronos.gltf.binary, org.khronos.gltf, com.pixar.universal-scene-description-mobile, com.pixar.universal-scene-description, com.apple.scenekit.scene, public.geometry-definition-format, public.standard-tesselated-geometry-format, public.polygon-file-format, org.alembic.abc]
+            LSItemContentTypes: [com.autodesk.fbx, public.zip-archive, org.khronos.gltf.binary, org.khronos.gltf, com.pixar.universal-scene-description-mobile, com.pixar.universal-scene-description, com.apple.scenekit.scene, public.geometry-definition-format, public.standard-tesselated-geometry-format, public.polygon-file-format, org.alembic.abc]
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -90,12 +108,20 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
+        SWIFT_OBJC_BRIDGING_HEADER: MoonStudio/App/MoonStudio-Bridging-Header.h
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/MoonStudio/Vendor/moonfbx", "$(SRCROOT)/MoonStudio/Vendor/ufbx"]
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        GCC_C_LANGUAGE_STANDARD: gnu11
+        CLANG_ENABLE_MODULES: YES
   MoonStudioTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - path: MoonStudioTests
       - path: ../Seraph/Moon-Seraph.glb
+        buildPhase: resources
+      - path: MoonStudioTests/Fixtures
+        type: folder
         buildPhase: resources
     dependencies:
       - target: MoonStudio

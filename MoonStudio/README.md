@@ -25,7 +25,9 @@
 
 | | 格式 | 骨骼 / 动画 |
 | --- | --- | --- |
-| 导入 | GLB、glTF（GLTFKit2） | ✅ |
+| 导入 | GLB、glTF（GLTFKit2，含 Draco / Meshopt 压缩、WebP 贴图，即 Tripo 等 AI 工具的导出） | ✅ |
+| 导入 | FBX（ufbx，二进制 / ASCII，嵌入或外部贴图） | ✅ |
+| 导入 | ZIP（自动解压，挑选其中的 GLB / FBX / OBJ 等主模型，保留贴图目录） | 取决于内部格式 |
 | 导入 | USDZ、USD、USDA、USDC、SCN（SceneKit） | ✅ |
 | 导入 | OBJ、STL、PLY、ABC（ModelIO） | — |
 | 导出 | SCN | ✅ |
@@ -33,7 +35,7 @@
 
 > **USDZ 导出暂时关闭**：iOS 26 上 SceneKit 写 USDZ 会在系统 USD/TBB 库内部崩溃（CI 模拟器复现，第一次调用就会崩），ModelIO 在 iOS 上也不支持导出 USDZ。导入 USDZ 不受影响。
 
-FBX、DAE、BLEND 在 iOS 上没有原生解析器。导入这些文件时，应用会提示先在 Blender 中导出 GLB，或用 Reality Converter 转成 USDZ。
+DAE、BLEND 暂不支持，导入时会提示先导出为 GLB 或 FBX。
 
 ## Claude 接入
 
@@ -53,9 +55,15 @@ xcodegen generate
 open MoonStudio.xcodeproj
 ```
 
-在 Signing & Capabilities 里选择你的 Team，然后运行。依赖 [GLTFKit2](https://github.com/warrenm/GLTFKit2) 0.5.15，通过 Swift Package Manager 自动拉取。
+在 Signing & Capabilities 里选择你的 Team，然后运行。
 
-测试会用仓库里的 `Seraph/Moon-Seraph.glb`（30 根骨骼，带 `Wings_Fold_Spread` 动画）跑完整流程：加载 → 体检 → 骨骼 → 优化（骨骼和动画不能丢）→ 存 SCN 再读回（30 根骨骼保留）→ 导出 USDA/USDC/OBJ/STL → 缩略图。
+第三方依赖：
+- [GLTFKit2](https://github.com/warrenm/GLTFKit2) 0.5.15（MIT），SPM
+- [DracoSwift](https://github.com/warrenm/DracoSwift) 1.5.7（Apache-2.0，Google Draco），SPM，供 `MoonDracoDecompressor.mm` 解码 Draco
+- [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) 0.9.19（MIT），SPM
+- [ufbx](https://github.com/ufbx/ufbx) 0.23.1（MIT / Unlicense），源码在 `MoonStudio/Vendor/ufbx`；`Vendor/moonfbx` 把它转换为 SceneKit（`moon_fbx.c` 为纯 C，可在任何平台用 gcc 测试）
+
+测试会用 `MoonStudioTests/Fixtures` 里的 Khronos Fox（原版 / Draco / Meshopt / WebP / Draco+WebP）和 Mixamo Samba FBX 的 ZIP 包，以及仓库里的 `Seraph/Moon-Seraph.glb`（30 根骨骼，带 `Wings_Fold_Spread` 动画）跑完整流程：加载 → 体检 → 骨骼 → 优化（骨骼和动画不能丢）→ 存 SCN 再读回（30 根骨骼保留）→ 导出 USDA/USDC/OBJ/STL → 缩略图。
 
 ```bash
 xcodebuild test -project MoonStudio.xcodeproj -scheme MoonStudio \

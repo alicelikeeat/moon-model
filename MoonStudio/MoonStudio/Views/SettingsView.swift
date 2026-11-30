@@ -46,9 +46,9 @@ struct SettingsView: View {
 
                 Section("支持的格式") {
                     LabeledContent("导入", value: ModelFormat.allExtensions)
-                    LabeledContent("骨骼 / 动画", value: "GLB · glTF · USDZ · USD · SCN")
+                    LabeledContent("骨骼 / 动画", value: "GLB · glTF · FBX · USDZ · USD · SCN")
                     LabeledContent("导出", value: ExportFormat.allCases.filter(\.isAvailable).map(\.displayName).joined(separator: " · "))
-                    Text("FBX、DAE、BLEND 等格式请先在 Blender 导出 GLB，或用 Reality Converter 转成 USDZ。USDZ 导出暂时关闭（系统库问题），编辑结果以 SCN 完整保存。")
+                    Text("支持 Tripo 等工具导出的 Draco / Meshopt / WebP 压缩 GLB，以及 FBX 和包含贴图的 ZIP。DAE、BLEND 请先导出为 GLB 或 FBX。USDZ 导出暂时关闭（系统库问题），编辑结果以 SCN 完整保存。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
 

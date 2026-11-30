@@ -3,7 +3,7 @@ import ModelIO
 
 /// 可导入的 3D 格式。
 enum ModelFormat: String, CaseIterable, Codable, Identifiable {
-    case glb, gltf, usdz, usd, usda, usdc, scn, obj, stl, ply, abc
+    case glb, gltf, fbx, usdz, usd, usda, usdc, scn, obj, stl, ply, abc
 
     var id: String { rawValue }
     var displayName: String { rawValue.uppercased() }
@@ -15,7 +15,7 @@ enum ModelFormat: String, CaseIterable, Codable, Identifiable {
     /// 这种格式能带骨骼、蒙皮和动画吗？
     var supportsSkeleton: Bool {
         switch self {
-        case .glb, .gltf, .usdz, .usd, .usda, .usdc, .scn: return true
+        case .glb, .gltf, .fbx, .usdz, .usd, .usda, .usdc, .scn: return true
         case .obj, .stl, .ply, .abc: return false
         }
     }
@@ -23,6 +23,7 @@ enum ModelFormat: String, CaseIterable, Codable, Identifiable {
     var family: String {
         switch self {
         case .glb, .gltf: return "glTF 2.0"
+        case .fbx: return "Autodesk FBX"
         case .usdz, .usd, .usda, .usdc: return "Pixar USD"
         case .scn: return "SceneKit"
         case .obj: return "Wavefront"
@@ -34,7 +35,6 @@ enum ModelFormat: String, CaseIterable, Codable, Identifiable {
 
     /// 无法原生解析的常见格式，附转换提示。
     static let unsupportedHints: [String: String] = [
-        "fbx": "FBX 是 Autodesk 私有格式，iOS 没有原生解析器。请先在 Blender 中导出为 GLB（保留骨骼和动画），或用 Reality Converter 转成 USDZ。",
         "dae": "iOS 运行时不能读取 Collada (.dae)。请转换为 GLB 或 USDZ。",
         "blend": "请在 Blender 中「文件 › 导出 › glTF 2.0 (.glb)」后再导入。",
         "3ds": "请先转换为 GLB / OBJ。",
@@ -45,8 +45,11 @@ enum ModelFormat: String, CaseIterable, Codable, Identifiable {
     ]
 
     static var allExtensions: String {
-        allCases.map(\.displayName).joined(separator: " · ")
+        (allCases.map(\.displayName) + ["ZIP"]).joined(separator: " · ")
     }
+
+    /// ZIP 解压后按这个顺序挑主模型文件。
+    static let zipPriority: [ModelFormat] = [.glb, .gltf, .fbx, .usdz, .usdc, .usda, .usd, .scn, .obj, .abc, .stl, .ply]
 }
 
 /// 可导出的格式。

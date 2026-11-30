@@ -102,10 +102,10 @@ final class PipelineTests: XCTestCase {
         XCTAssertTrue(kinds.contains(.removeEmptyNodes))
     }
 
-    func testGLTFInspectorRejectsDraco() throws {
+    func testGLTFInspectorRejectsKTX2() throws {
         XCTAssertNoThrow(try GLTFInspector.checkSupported(seraphURL()))
 
-        var json = Data(#"{"asset":{"version":"2.0"},"extensionsRequired":["KHR_draco_mesh_compression"]}"#.utf8)
+        var json = Data(#"{"asset":{"version":"2.0"},"extensionsRequired":["KHR_texture_basisu"]}"#.utf8)
         while json.count % 4 != 0 { json.append(0x20) }
         var glb = Data("glTF".utf8)
         func u32(_ v: Int) -> Data { withUnsafeBytes(of: UInt32(v).littleEndian) { Data($0) } }
@@ -113,7 +113,7 @@ final class PipelineTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).glb")
         try glb.write(to: url)
         XCTAssertThrowsError(try GLTFInspector.checkSupported(url)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("Draco"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("KTX2"), error.localizedDescription)
         }
     }
 }

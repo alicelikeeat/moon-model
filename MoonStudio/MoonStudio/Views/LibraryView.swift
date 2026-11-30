@@ -174,7 +174,7 @@ struct LibraryView: View {
                 let record = ModelRecord(name: bundle.mainURL.deletingPathExtension().lastPathComponent,
                                          format: bundle.format,
                                          folderName: bundle.folderName,
-                                         mainFileName: bundle.mainURL.lastPathComponent,
+                                         mainFileName: bundle.mainRelativePath,
                                          fileSize: bundle.size)
                 do {
                     let scene = try await SceneLoader.load(url: bundle.mainURL)
