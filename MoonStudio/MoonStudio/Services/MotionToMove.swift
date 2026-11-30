@@ -126,14 +126,15 @@ enum MotionToMove {
         // 自适应平滑：慢动作时去抖，出拳 / 出腿的高速段几乎不平滑，保留打击的峰值
         let frames = oneEuro(filled, times: times)
 
-        // 「上」：第一帧脚踝中点 → 颈（站立线），比躯干方向更接近重力方向
+        // 「上」：所有帧的站立线（脚踝中点 → 颈）取平均，再吸附到最近的相机坐标轴。
+        // 手机拍摄时基本是竖直或水平握持，相机轴就是重力方向；格斗架势前后脚分开，站立线本身会倾斜好几度。
         let f0 = frames[0]
-        var up = SIMD3<Float>(0, 1, 0)
-        if let neck = f0[.neck], let al = f0[.ankleL], let ar = f0[.ankleR] {
-            up = simd_normalize(neck - (al + ar) / 2)
-        } else if let neck = f0[.neck], let root = f0[.root] {
-            up = simd_normalize(neck - root)
+        var sum = SIMD3<Float>(repeating: 0)
+        for f in frames {
+            if let neck = f[.neck], let al = f[.ankleL], let ar = f[.ankleR] { sum += simd_normalize(neck - (al + ar) / 2) }
+            else if let neck = f[.neck], let root = f[.root] { sum += simd_normalize(neck - root) }
         }
+        let up = snapToAxis(simd_length(sum) > 1e-4 ? simd_normalize(sum) : SIMD3(0, 1, 0))
         guard var retargeter = PoseRetargeter(reference: f0, upHint: up) else { throw BuildError.noReference }
 
         // 逐帧换算
@@ -178,6 +179,12 @@ enum MotionToMove {
         let move = MAMove(id: "video\(Int(Date().timeIntervalSince1970) % 1_000_000)", name: options.name, category: .strike,
                           impact: keys[impactKey].t, blendOut: 0.2, hitReact: react, keys: keys)
         return Output(move: move, dense: dense, times: times.map { $0 - times[0] }, impactFrame: impact, effector: effector)
+    }
+
+    /// 吸附到最近的坐标轴（±X / ±Y / ±Z）。
+    static func snapToAxis(_ v: SIMD3<Float>) -> SIMD3<Float> {
+        let axes: [SIMD3<Float>] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+        return axes.max { simd_dot($0, v) < simd_dot($1, v) }!
     }
 
     /// 角度去缠绕 + 平滑。

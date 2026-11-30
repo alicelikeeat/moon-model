@@ -109,8 +109,12 @@ final class VideoImitationTests: XCTestCase {
         let expected = m.fistR.simdWorldPosition
         let gen = Mannequin(showHandles: false)
         gen.apply(MoveEvaluator(out.move, juice: false).sample(at: out.move.impact))
-        // 「上」方向由第一帧站立线估计（与真实视频相同的做法），站姿略前倾会带来几厘米偏差
-        XCTAssertLessThan(simd_distance(gen.fistR.simdWorldPosition, expected), 0.1)
+        XCTAssertLessThan(simd_distance(gen.fistR.simdWorldPosition, expected), 0.06)
+    }
+
+    func testUpDirectionSnapsToCameraAxis() {
+        XCTAssertEqual(MotionToMove.snapToAxis(simd_normalize(SIMD3(0.1, 0.98, -0.15))), SIMD3(0, 1, 0))
+        XCTAssertEqual(MotionToMove.snapToAxis(simd_normalize(SIMD3(-0.9, 0.2, 0.1))), SIMD3(-1, 0, 0), "横握手机")
     }
 
     func testKeyframeReductionKeepsImpactAndEnds() {
