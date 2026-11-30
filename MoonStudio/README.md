@@ -13,7 +13,7 @@
 | 骨骼 | 骨骼层级树；视口内显示关节和骨段（随动画运动）；选中骨骼后摆姿势；重置为绑定姿态 |
 | 动画 | 列出所有片段，可播放、暂停、停止，调速度，设置循环 |
 | AI 优化 | Claude 根据体检报告和你的目标生成结构化方案；也可以用离线的本地规则，或手动添加动作。每个动作可以勾选、调参数后再执行，执行后显示前后评分 |
-| 导出 | USDZ / SCN（保留骨骼和动画）、USDA / USDC / OBJ / PLY / STL，可通过系统分享发送；也可以分享原始文件 |
+| 导出 | SCN（完整保留骨骼、动画和编辑），OBJ / PLY / STL（仅网格），可通过系统分享发送；也可以分享原始文件 |
 
 编辑结果另存为 `edited.scn`，**原始文件不会被覆盖**，随时可以「还原为原始文件」。
 
@@ -28,8 +28,10 @@
 | 导入 | GLB、glTF（GLTFKit2） | ✅ |
 | 导入 | USDZ、USD、USDA、USDC、SCN（SceneKit） | ✅ |
 | 导入 | OBJ、STL、PLY、ABC（ModelIO） | — |
-| 导出 | USDZ、SCN | ✅ |
-| 导出 | USDA、USDC、OBJ、PLY、STL | 仅网格 |
+| 导出 | SCN | ✅ |
+| 导出 | OBJ、PLY、STL（以及系统 ModelIO 支持的其他格式） | 仅网格 |
+
+> **USDZ 导出暂时关闭**：iOS 26 上 SceneKit 写 USDZ 会在系统 USD/TBB 库内部崩溃（CI 模拟器复现，第一次调用就会崩），ModelIO 在 iOS 上也不支持导出 USDZ。导入 USDZ 不受影响。
 
 FBX、DAE、BLEND 在 iOS 上没有原生解析器。导入这些文件时，应用会提示先在 Blender 中导出 GLB，或用 Reality Converter 转成 USDZ。
 
@@ -53,7 +55,7 @@ open MoonStudio.xcodeproj
 
 在 Signing & Capabilities 里选择你的 Team，然后运行。依赖 [GLTFKit2](https://github.com/warrenm/GLTFKit2) 0.5.15，通过 Swift Package Manager 自动拉取。
 
-测试会用仓库里的 `Seraph/Moon-Seraph.glb`（30 根骨骼，带 `Wings_Fold_Spread` 动画）跑完整流程：加载 → 体检 → 骨骼 → 优化（骨骼和动画不能丢）→ 存 SCN 再读回 → 导出 USDZ/OBJ → 缩略图。
+测试会用仓库里的 `Seraph/Moon-Seraph.glb`（30 根骨骼，带 `Wings_Fold_Spread` 动画）跑完整流程：加载 → 体检 → 骨骼 → 优化（骨骼和动画不能丢）→ 存 SCN 再读回（30 根骨骼保留）→ 导出 OBJ/PLY/STL → 缩略图。
 
 ```bash
 xcodebuild test -project MoonStudio.xcodeproj -scheme MoonStudio \

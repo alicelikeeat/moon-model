@@ -71,12 +71,14 @@ final class PipelineTests: XCTestCase {
         XCTAssertFalse(AnimationLibrary.collect(reloaded).isEmpty)
     }
 
-    func testExportOBJ() async throws {
+    func testExportMeshFormats() async throws {
         let scene = try await SceneLoader.load(url: seraphURL())
-        try XCTSkipUnless(ExportFormat.obj.isAvailable)
-        print("STEP export obj")
-        let url = try SceneExporter.export(scene, name: "Seraph", format: .obj)
-        XCTAssertGreaterThan(ModelStorage.fileSize(url), 0)
+        XCTAssertFalse(ExportFormat.usdz.isAvailable, "USDZ 写入会在系统 USD 库内崩溃，必须保持关闭")
+        for format in ExportFormat.allCases where format.isAvailable && format != .scn {
+            print("STEP export", format.rawValue)
+            let url = try SceneExporter.export(scene, name: "Seraph", format: format)
+            XCTAssertGreaterThan(ModelStorage.fileSize(url), 0, format.rawValue)
+        }
     }
 
     func testThumbnail() async throws {

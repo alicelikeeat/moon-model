@@ -14,7 +14,7 @@ enum SceneExporter {
         }
     }
 
-    /// 写入 SceneKit 场景（.scn / .usdz），去掉骨骼可视化等辅助节点。
+    /// 写入 SceneKit 场景（.scn），去掉骨骼可视化等辅助节点。
     @MainActor
     static func write(_ scene: SCNScene, to url: URL) throws {
         BoneOverlay.hide(in: scene)
@@ -31,6 +31,7 @@ enum SceneExporter {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safeName = name.replacingOccurrences(of: "/", with: "-")
         let url = dir.appending(path: "\(safeName).\(format.rawValue)")
+        guard format.isAvailable else { throw ExportError.writeFailed(format.displayName) }
         switch format {
         case .usdz, .scn:
             try write(scene, to: url)

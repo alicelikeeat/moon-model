@@ -65,7 +65,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .usdz: return "AR Quick Look / Reality Composer，保留骨骼与动画"
+        case .usdz: return "暂不可用"
         case .scn: return "SceneKit 原生存档，完整保留所有编辑"
         case .usda: return "USD 文本，便于版本管理"
         case .usdc: return "USD 二进制"
@@ -76,9 +76,12 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     }
 
     /// 走 ModelIO 导出的格式需要系统支持。
+    /// USDZ：SceneKit 的 USD 写入在 iOS 26 上会在系统 USD/TBB 库内部崩溃（CI 已复现），
+    /// ModelIO 在 iOS 上也不支持导出 USDZ，因此暂时关闭，编辑结果用 SCN 完整保存。
     var isAvailable: Bool {
         switch self {
-        case .usdz, .scn: return true
+        case .usdz: return false
+        case .scn: return true
         default: return MDLAsset.canExportFileExtension(rawValue)
         }
     }

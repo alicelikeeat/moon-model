@@ -48,7 +48,7 @@ struct SettingsView: View {
                     LabeledContent("导入", value: ModelFormat.allExtensions)
                     LabeledContent("骨骼 / 动画", value: "GLB · glTF · USDZ · USD · SCN")
                     LabeledContent("导出", value: ExportFormat.allCases.filter(\.isAvailable).map(\.displayName).joined(separator: " · "))
-                    Text("FBX、DAE、BLEND 等格式请先在 Blender 导出 GLB，或用 Reality Converter 转成 USDZ。")
+                    Text("FBX、DAE、BLEND 等格式请先在 Blender 导出 GLB，或用 Reality Converter 转成 USDZ。USDZ 导出暂时关闭（系统库问题），编辑结果以 SCN 完整保存。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
 
