@@ -26,6 +26,7 @@ enum SceneLoader {
         guard let format = ModelFormat(rawValue: ext) else { throw SceneLoaderError.unsupported(ext) }
         switch format {
         case .glb, .gltf:
+            try GLTFInspector.checkSupported(url)
             return try await loadGLTF(url)
         case .scn, .usdz, .usd, .usda, .usdc:
             // SceneKit 原生读取 USD，保留 UsdSkel 骨骼与动画
@@ -73,6 +74,42 @@ enum SceneLoader {
                     continuation.resume(throwing: SceneLoaderError.failed(maybeError?.localizedDescription ?? "glTF 解析失败"))
                 }
             }
+        }
+    }
+}
+
+/// 加载前读取 glTF 的 JSON 头，提前发现 GLTFKit2 解不了的压缩扩展。
+enum GLTFInspector {
+    static let unsupported: [String: String] = [
+        "KHR_draco_mesh_compression": "Draco 网格压缩",
+        "EXT_meshopt_compression": "Meshopt 压缩",
+        "KHR_meshopt_compression": "Meshopt 压缩",
+        "KHR_texture_basisu": "KTX2 / Basis 贴图",
+    ]
+
+    static func json(_ url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        if url.pathExtension.lowercased() == "gltf" {
+            return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        }
+        // GLB：12 字节文件头 + 第一个块（JSON）
+        guard data.count > 20, data.prefix(4) == Data("glTF".utf8) else { return nil }
+        let length = data.subdata(in: 12..<16).withUnsafeBytes { Int($0.loadUnaligned(as: UInt32.self).littleEndian) }
+        guard 20 + length <= data.count else { return nil }
+        return try? JSONSerialization.jsonObject(with: data.subdata(in: 20..<(20 + length))) as? [String: Any]
+    }
+
+    static func checkSupported(_ url: URL) throws {
+        guard let root = json(url) else {
+            throw SceneLoaderError.failed("不是有效的 glTF/GLB 文件（文件头损坏或下载不完整）。")
+        }
+        let required = root["extensionsRequired"] as? [String] ?? []
+        let blocked = required.compactMap { unsupported[$0] }
+        if !blocked.isEmpty {
+            throw SceneLoaderError.failed("""
+            这个模型使用了\(Set(blocked).sorted().joined(separator: "、"))，iOS 端暂时无法解码。
+            请在导出时关闭压缩（Tripo 等工具选择「未压缩 GLB」），或用 Blender 导入后重新导出 GLB（不勾选 Compression）。
+            """)
         }
     }
 }

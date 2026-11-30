@@ -32,6 +32,48 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.khronos.gltf.binary
+            UTTypeDescription: GLB 3D 模型
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [glb]
+              public.mime-type: [model/gltf-binary]
+          - UTTypeIdentifier: org.khronos.gltf
+            UTTypeDescription: glTF 3D 模型
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [gltf]
+              public.mime-type: [model/gltf+json]
+          - UTTypeIdentifier: public.geometry-definition-format
+            UTTypeDescription: OBJ 3D 模型
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [obj]
+              public.mime-type: [model/obj]
+          - UTTypeIdentifier: public.standard-tesselated-geometry-format
+            UTTypeDescription: STL 3D 模型
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [stl]
+              public.mime-type: [model/stl]
+          - UTTypeIdentifier: public.polygon-file-format
+            UTTypeDescription: PLY 3D 模型
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [ply]
+              public.mime-type: [application/ply]
+          - UTTypeIdentifier: org.alembic.abc
+            UTTypeDescription: Alembic 3D 模型
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [abc]
+              public.mime-type: [application/octet-stream]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 3D Model
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.khronos.gltf.binary, org.khronos.gltf, com.pixar.universal-scene-description-mobile, com.pixar.universal-scene-description, com.apple.scenekit.scene, public.geometry-definition-format, public.standard-tesselated-geometry-format, public.polygon-file-format, org.alembic.abc]
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

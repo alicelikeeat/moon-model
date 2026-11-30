@@ -101,4 +101,19 @@ final class PipelineTests: XCTestCase {
         XCTAssertTrue(kinds.contains(.downscaleTextures))
         XCTAssertTrue(kinds.contains(.removeEmptyNodes))
     }
+
+    func testGLTFInspectorRejectsDraco() throws {
+        XCTAssertNoThrow(try GLTFInspector.checkSupported(seraphURL()))
+
+        var json = Data(#"{"asset":{"version":"2.0"},"extensionsRequired":["KHR_draco_mesh_compression"]}"#.utf8)
+        while json.count % 4 != 0 { json.append(0x20) }
+        var glb = Data("glTF".utf8)
+        func u32(_ v: Int) -> Data { withUnsafeBytes(of: UInt32(v).littleEndian) { Data($0) } }
+        glb += u32(2) + u32(20 + json.count) + u32(json.count) + Data("JSON".utf8) + json
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).glb")
+        try glb.write(to: url)
+        XCTAssertThrowsError(try GLTFInspector.checkSupported(url)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Draco"), error.localizedDescription)
+        }
+    }
 }

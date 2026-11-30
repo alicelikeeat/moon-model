@@ -3,6 +3,7 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
+    @Binding var incoming: [URL]
     @Environment(\.modelContext) private var context
     @Query(sort: \ModelRecord.updatedAt, order: .reverse) private var records: [ModelRecord]
     @AppStorage("targetProfile") private var profileRaw = TargetProfile.mobile.rawValue
@@ -65,12 +66,19 @@ struct LibraryView: View {
                 ModelDetailView(record: record)
             }
             .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [.data, .usdz, .threeDContent],
+                          allowedContentTypes: [.item],
                           allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls): Task { await importModels(urls) }
                 case .failure(let error): errorMessage = error.localizedDescription
                 }
+            }
+            .onChange(of: incoming) {
+                guard !incoming.isEmpty else { return }
+                let urls = incoming
+                incoming = []
+                path = []
+                Task { await importModels(urls) }
             }
             .overlay {
                 if importing {
@@ -99,7 +107,7 @@ struct LibraryView: View {
         ContentUnavailableView {
             Label("还没有模型", systemImage: "cube.transparent")
         } description: {
-            Text("从「文件」导入 \(ModelFormat.allExtensions)。\n多选可以带上 glTF 的 .bin 与贴图、OBJ 的 .mtl。")
+            Text("从「文件」导入 \(ModelFormat.allExtensions)。\n多选可以带上 glTF 的 .bin 与贴图、OBJ 的 .mtl。\n也可以在「文件」App 里长按模型 › 共享 › Moon Studio。")
         } actions: {
             Button("导入模型") { showImporter = true }
                 .buttonStyle(.glassProminent)
