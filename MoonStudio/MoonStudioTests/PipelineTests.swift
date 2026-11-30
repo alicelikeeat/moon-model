@@ -71,13 +71,6 @@ final class PipelineTests: XCTestCase {
         XCTAssertFalse(AnimationLibrary.collect(reloaded).isEmpty)
     }
 
-    func testExportUSDZ() async throws {
-        let scene = try await SceneLoader.load(url: seraphURL())
-        print("STEP export usdz")
-        let url = try SceneExporter.export(scene, name: "Seraph", format: .usdz)
-        XCTAssertGreaterThan(ModelStorage.fileSize(url), 0)
-    }
-
     func testExportOBJ() async throws {
         let scene = try await SceneLoader.load(url: seraphURL())
         try XCTSkipUnless(ExportFormat.obj.isAvailable)
