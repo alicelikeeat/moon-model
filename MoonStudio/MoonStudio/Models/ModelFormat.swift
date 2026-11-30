@@ -67,8 +67,8 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         switch self {
         case .usdz: return "暂不可用"
         case .scn: return "SceneKit 原生存档，完整保留所有编辑"
-        case .usda: return "USD 文本，便于版本管理"
-        case .usdc: return "USD 二进制"
+        case .usda: return "USD 文本，便于版本管理，不含骨骼"
+        case .usdc: return "USD 二进制，不含骨骼"
         case .obj: return "通用静态网格，不含骨骼"
         case .ply: return "点云 / 网格，不含骨骼"
         case .stl: return "3D 打印，不含材质与骨骼"
@@ -81,6 +81,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     var isAvailable: Bool {
         switch self {
         case .usdz: return false
+        case .ply: return false   // ModelIO 导出 PLY 会生成 0 字节文件（CI 已复现）
         case .scn: return true
         default: return MDLAsset.canExportFileExtension(rawValue)
         }

@@ -40,6 +40,7 @@ enum SceneExporter {
             try? FileManager.default.removeItem(at: url)
             let asset = MDLAsset(scnScene: scene)
             try asset.export(to: url)
+            guard ModelStorage.fileSize(url) > 0 else { throw ExportError.writeFailed(format.displayName) }
         }
         return url
     }
