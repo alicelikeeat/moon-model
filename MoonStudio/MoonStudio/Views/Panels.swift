@@ -540,7 +540,7 @@ struct ActionRow: View {
 
 struct ExportPanel: View {
     @Bindable var doc: SceneDocument
-    @State private var format: ExportFormat = .usdz
+    @State private var format: ExportFormat = .scn
     @State private var exported: URL?
     @State private var error: String?
     @State private var working = false
