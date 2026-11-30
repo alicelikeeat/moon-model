@@ -121,6 +121,18 @@ final class EditingTests: XCTestCase {
         let summary = try GLBExporter.export(scene, to: url)
         print("GLBEXPORT \(name) size \(ModelStorage.fileSize(url)) \(summary)")
         let json = try XCTUnwrap(GLTFInspector.json(url))
+        // 动画时间戳必须严格递增（glTF Validator: ACCESSOR_ANIMATION_INPUT_NON_INCREASING）
+        if let anims = json["animations"] as? [[String: Any]], let accessors = json["accessors"] as? [[String: Any]] {
+            for a in anims {
+                for sampler in (a["samplers"] as? [[String: Any]]) ?? [] {
+                    let input = try XCTUnwrap(sampler["input"] as? Int)
+                    let mn = try XCTUnwrap((accessors[input]["min"] as? [Double])?.first)
+                    let mx = try XCTUnwrap((accessors[input]["max"] as? [Double])?.first)
+                    XCTAssertEqual(mn, 0, accuracy: 1e-6)
+                    XCTAssertGreaterThan(mx, mn)
+                }
+            }
+        }
         try GLTFInspector.checkSupported(url)
         let back = try await SceneLoader.load(url: url)
         let after = SceneAnalyzer.analyze(back, profile: .mobile)

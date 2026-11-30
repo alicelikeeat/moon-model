@@ -439,7 +439,8 @@ enum GLBExporter {
             var samples = [[simd_float4x4]](repeating: [], count: nodeList.count)
             var times: [Float] = []
             for f in 0..<frames {
-                let t = min(duration, Double(f) / fps)
+                // 均匀分布在 [0, duration]：时间戳严格递增（glTF 规范要求）
+                let t = duration * Double(f) / Double(frames - 1)
                 times.append(Float(t))
                 renderer.sceneTime = t
                 _ = renderer.snapshot(atTime: t, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
