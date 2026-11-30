@@ -10,6 +10,7 @@ struct MovesView: View {
     @State private var selected = Set<String>()
     @State private var showPack = false
     @State private var editing: MAMove?
+    @State private var showVideo = false
 
     var body: some View {
         NavigationStack {
@@ -21,6 +22,7 @@ struct MovesView: View {
                         Text("从 Moon Action 的内置招式（刺拳、回旋踢、上勾拳…）复制一个开始改，或新建空白的「蓄力 → 命中 → 收势」三拍。做好后导出给 Moon Action。")
                     } actions: {
                         Button("新建招式") { showTemplates = true }.buttonStyle(.glassProminent)
+                        Button("看视频模仿动作") { showVideo = true }.buttonStyle(.glass)
                     }
                 }
                 ForEach(moves, id: \.id) { move in
@@ -71,6 +73,7 @@ struct MovesView: View {
                         Button("导出招式包", systemImage: "shippingbox") { showPack = true }
                             .disabled(selected.isEmpty)
                     } else {
+                        Button("看视频模仿", systemImage: "video.badge.waveform") { showVideo = true }
                         Button("新建", systemImage: "plus") { showTemplates = true }
                             .buttonStyle(.glassProminent)
                     }
@@ -79,6 +82,12 @@ struct MovesView: View {
             .sheet(isPresented: $showTemplates) {
                 TemplatePicker { move in
                     showTemplates = false
+                    editing = move
+                }
+            }
+            .fullScreenCover(isPresented: $showVideo) {
+                VideoImitationView { move in
+                    showVideo = false
                     editing = move
                 }
             }

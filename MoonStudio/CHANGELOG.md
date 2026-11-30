@@ -23,6 +23,16 @@ Unsigned IPA (Release, arm64, iOS 26+). Sign before installing: AltStore / SideS
 - 导出 `.moonmove`（单个）或 `.moonmoves`（招式包，可指定哪些角色在战斗中使用）；格式见 docs/moonmove-format.md
   Export `.moonmove` or `.moonmoves` packs that assign moves to fighters; spec in docs/moonmove-format.md
 
+### 看视频模仿动作 / Learn a move from a video
+- 从相册或「文件」选一段视频，截取动作片段，在手机上逐帧识别 3D 人体姿态（Apple Vision，不上传、不联网）
+  Pick a video from Photos or Files, trim the move, and detect the 3D body pose frame by frame on device (Apple Vision, nothing uploaded)
+- 自动换算成 Moon Action 的 10 个关节：躯干前倾 / 侧弯 / 扭转、肩髋摆动与扭转、肘膝弯曲、转身和冲刺 / 跳起
+  Converted to Moon Action's 10 joints: torso lean / bend / twist, shoulder and hip swing + twist, elbow and knee bend, turning, dashes and jumps
+- 自动补帧、平滑，找出出拳 / 出腿最快、伸展最远的命中帧并猜测受击反应，精简成 3–10 个关键帧，直接在编辑器里微调
+  Gaps filled and smoothed, impact found from the fastest, most extended hand or foot with a guessed hit reaction, reduced to 3–10 keyframes and opened in the editor
+- 可选左右镜像、是否提取身体位移、精简程度；60 fps 慢动作、全身入镜、侧面 / 45° 角拍摄效果最好；需要 iOS 17 以上真机
+  Options for mirroring, body movement and simplification; best with 60 fps, full body, side or 45° angle; needs a real iOS 17+ device
+
 ## 1.2.0
 
 ### 新功能 / What's new

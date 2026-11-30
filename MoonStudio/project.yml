@@ -46,6 +46,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: 选择视频来识别人物动作，生成打击招式（在手机上处理，不会上传）。
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: org.khronos.gltf.binary
             UTTypeDescription: GLB 3D 模型
