@@ -4,9 +4,16 @@ import simd
 
 /// 一个可播放的动画片段，可能由多个节点上的同名播放器组成。
 struct AnimationClip: Identifiable {
+    struct Entry {
+        let node: SCNNode
+        let key: String
+        let player: SCNAnimationPlayer
+    }
+
     let id: String
     let name: String
-    let players: [SCNAnimationPlayer]
+    let entries: [Entry]
+    var players: [SCNAnimationPlayer] { entries.map(\.player) }
 
     var duration: TimeInterval {
         players.map { $0.animation.duration }.max() ?? 0
@@ -31,21 +38,21 @@ struct AnimationClip: Identifiable {
 enum AnimationLibrary {
     static func collect(_ scene: SCNScene) -> [AnimationClip] {
         var order: [String] = []
-        var groups: [String: [SCNAnimationPlayer]] = [:]
+        var groups: [String: [AnimationClip.Entry]] = [:]
         scene.rootNode.enumerateHierarchy { node, _ in
             guard !SceneQuery.isOverlay(node) else { return }
-            for key in node.animationKeys {
+            for key in node.animationKeys where !key.hasPrefix(SceneQuery.overlayPrefix) {
                 guard let player = node.animationPlayer(forKey: key) else { continue }
                 if groups[key] == nil { order.append(key) }
-                groups[key, default: []].append(player)
+                groups[key, default: []].append(.init(node: node, key: key, player: player))
             }
         }
         // USD/SCN 导入时常把一段动画拆成「每个节点一个 key」，太多时合成一段。
         if order.count > 12 {
             let all = order.flatMap { groups[$0] ?? [] }
-            return [AnimationClip(id: "__all__", name: "全部动画（\(order.count) 条轨道）", players: all)]
+            return [AnimationClip(id: "__all__", name: "全部动画（\(order.count) 条轨道）", entries: all)]
         }
-        return order.map { AnimationClip(id: $0, name: $0, players: groups[$0] ?? []) }
+        return order.map { AnimationClip(id: $0, name: $0, entries: groups[$0] ?? []) }
     }
 
     static func stopAll(_ scene: SCNScene) {

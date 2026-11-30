@@ -394,7 +394,8 @@ enum GLBExporter {
 
         // MARK: 动画
 
-        /// 用离屏渲染器逐帧推进 SceneKit 动画，读取每个节点的呈现变换。
+        /// 逐帧离屏渲染推进 SceneKit 动画，读取每个节点的呈现变换。
+        /// 用动画的临时副本（改为场景时间轴），不影响原播放器。
         func bakeAnimations() {
             let clips = AnimationLibrary.collect(scene)
             guard !clips.isEmpty else { return }
@@ -402,17 +403,21 @@ enum GLBExporter {
             renderer.scene = scene
             AnimationLibrary.stopAll(scene)
             let rest = nodeList.map(\.simdTransform)
+            let bakeKey = SceneQuery.overlayPrefix + "bake"
 
             for clip in clips {
                 let duration = clip.duration
                 guard duration > 0 else { continue }
                 let frames = min(max(2, Int((duration * fps).rounded(.up)) + 1), 3000)
-                for p in clip.players {
-                    p.animation.usesSceneTimeBase = true
-                    p.animation.repeatCount = 1
-                    p.animation.isRemovedOnCompletion = false
-                    p.speed = 1
-                    p.play()
+                for entry in clip.entries {
+                    guard let copy = entry.player.animation.copy() as? SCNAnimation else { continue }
+                    copy.usesSceneTimeBase = true
+                    copy.repeatCount = 1
+                    copy.isRemovedOnCompletion = false
+                    copy.timeOffset = 0
+                    let temp = SCNAnimationPlayer(animation: copy)
+                    entry.node.addAnimationPlayer(temp, forKey: bakeKey)
+                    temp.play()
                 }
                 var samples = [[simd_float4x4]](repeating: [], count: nodeList.count)
                 var times: [Float] = []
@@ -420,16 +425,12 @@ enum GLBExporter {
                     let t = min(duration, Double(f) / fps)
                     times.append(Float(t))
                     renderer.sceneTime = t
-                    renderer.update(atTime: t)
+                    _ = renderer.snapshot(atTime: t, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
                     for (i, node) in nodeList.enumerated() {
                         samples[i].append(node.presentation.simdTransform)
                     }
                 }
-                for p in clip.players {
-                    p.stop()
-                    p.animation.usesSceneTimeBase = false
-                    p.animation.repeatCount = .greatestFiniteMagnitude
-                }
+                for entry in clip.entries { entry.node.removeAnimation(forKey: bakeKey) }
                 for (i, node) in nodeList.enumerated() { node.simdTransform = rest[i] }
 
                 if let json = animationJSON(name: clip.name, times: times, samples: samples) {

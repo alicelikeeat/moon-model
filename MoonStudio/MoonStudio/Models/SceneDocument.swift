@@ -329,22 +329,19 @@ final class SceneDocument {
     func apply(_ actions: [OptimizationAction]) -> [String] {
         guard let scene else { return [] }
         SceneQuery.removeOverlays(scene)
-        // 优化会替换几何和贴图：用场景快照实现撤销
-        let snapshot = try? NSKeyedArchiver.archivedData(withRootObject: scene, requiringSecureCoding: false)
+        // 优化会替换几何、材质、贴图、删除节点：记录这些引用，撤销时直接放回
+        let snapshot = SceneSnapshot(scene)
         let log = SceneOptimizer.apply(actions, to: scene)
-        if let snapshot {
-            history.record("AI 优化", undo: { [weak self] in
-                guard let self,
-                      let restored = try? NSKeyedUnarchiver.unarchivedObject(ofClass: SCNScene.self, from: snapshot) else { return }
-                self.install(restored, keepHistory: true)
-                self.isDirty = true
-            }, redo: { [weak self] in
-                guard let self, let current = self.scene else { return }
-                SceneQuery.removeOverlays(current)
-                _ = SceneOptimizer.apply(actions, to: current)
-                self.refreshStructure()
-            })
-        }
+        let after = SceneSnapshot(scene)
+        history.record("AI 优化", undo: { [weak self] in
+            snapshot.restore()
+            self?.setSelection([])
+            self?.refreshStructure()
+        }, redo: { [weak self] in
+            after.restore()
+            self?.setSelection([])
+            self?.refreshStructure()
+        })
         setSelection([])
         markEdited()
         refreshStructure()
