@@ -159,5 +159,3 @@ final class MoveEditorTests: XCTestCase {
         XCTAssertEqual(try MoveLibrary.parse(Data(contentsOf: url)).count, 2)
     }
 }
-E
-echo ok
