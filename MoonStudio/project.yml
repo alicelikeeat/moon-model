@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2.0"
+    MARKETING_VERSION: "1.3.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
 packages:
@@ -83,6 +83,16 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [abc]
               public.mime-type: [application/octet-stream]
+          - UTTypeIdentifier: com.moonaction.move
+            UTTypeDescription: Moon Action Move
+            UTTypeConformsTo: [public.json, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [moonmove]
+          - UTTypeIdentifier: com.moonaction.moves
+            UTTypeDescription: Moon Action Move Pack
+            UTTypeConformsTo: [public.json, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [moonmoves]
           - UTTypeIdentifier: com.autodesk.fbx
             UTTypeDescription: FBX 3D 模型
             UTTypeConformsTo: [public.data, public.3d-content]
@@ -93,7 +103,7 @@ targets:
           - CFBundleTypeName: 3D Model
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [com.autodesk.fbx, public.zip-archive, org.khronos.gltf.binary, org.khronos.gltf, com.pixar.universal-scene-description-mobile, com.pixar.universal-scene-description, com.apple.scenekit.scene, public.geometry-definition-format, public.standard-tesselated-geometry-format, public.polygon-file-format, org.alembic.abc]
+            LSItemContentTypes: [com.moonaction.move, com.moonaction.moves, com.autodesk.fbx, public.zip-archive, org.khronos.gltf.binary, org.khronos.gltf, com.pixar.universal-scene-description-mobile, com.pixar.universal-scene-description, com.apple.scenekit.scene, public.geometry-definition-format, public.standard-tesselated-geometry-format, public.polygon-file-format, org.alembic.abc]
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

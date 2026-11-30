@@ -3,6 +3,26 @@
 未签名 IPA（Release，arm64，iOS 26+）。安装前需要自行签名：AltStore / SideStore / Sideloadly（Apple ID）、TrollStore，或用自己的证书重签。
 Unsigned IPA (Release, arm64, iOS 26+). Sign before installing: AltStore / SideStore / Sideloadly (Apple ID), TrollStore, or re-sign with your own certificate.
 
+## 1.3.0
+
+### 打击动作编辑器 / Strike move editor
+- 新的「招式」页：为 Moon Action 设计打击动作，导出后直接导入游戏
+  New Moves tab: design strike moves for Moon Action and import them straight into the game
+- 模板：Moon Action 的全部 83 个内置招式（刺拳、回旋踢、上勾拳、飞踢……）可以复制后修改，或新建「蓄力 → 命中 → 收势」三拍
+  Templates: all 83 built-in Moon Action moves, or a blank wind-up → impact → recover move
+- 人偶与 Moon Action 骨架完全一致（10 个关节）；点关节球选中，单指拖动摆姿势，可锁定 X / Y / Z；身体位移、转身、空翻
+  Mannequin matches Moon Action's 10-joint skeleton exactly; tap a joint, drag with one finger, optional axis lock; body lunge, turn and flip
+- 时间轴：拖动关键帧、命中帧（红线）、缓动（含「爆发」打击曲线）、0.1×–1× 慢放、循环
+  Timeline: drag keyframes, impact marker, easing (incl. the snap strike curve), 0.1×–1× slow motion, loop
+- 预览与游戏一致：移植了 Moon Action 的动画器（同样的蓄力 ×1.3、命中过冲 ×1.18、收势），带靶子受击反应、顿帧和震屏
+  Preview matches the game: Moon Action's animator ported (same ×1.3 wind-up, ×1.18 impact overshoot, settle), with a target dummy, hit-stop and shake
+- 打击感参数：受击反应（头 / 腹 / 旋转 / 绊倒 / 砸地 / 击飞）、顿帧、震屏、收势时间
+  Impact tuning: hit reaction, hit-stop, shake, recovery time
+- 左右镜像、撤销 / 重做、格式检查（通过的文件 Moon Action 一定能导入）
+  Mirror, undo / redo, format check (anything that passes imports into Moon Action)
+- 导出 `.moonmove`（单个）或 `.moonmoves`（招式包，可指定哪些角色在战斗中使用）；格式见 docs/moonmove-format.md
+  Export `.moonmove` or `.moonmoves` packs that assign moves to fighters; spec in docs/moonmove-format.md
+
 ## 1.2.0
 
 ### 新功能 / What's new
