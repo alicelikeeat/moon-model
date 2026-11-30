@@ -24,6 +24,27 @@ enum SceneLoader {
     /// Draco 解码插件只需注册一次。
     static let dracoAvailable: Bool = MoonRegisterDracoDecompressor()
 
+    /// 带超时的加载：解析器没有回调时也不会一直卡住。
+    static func load(url: URL, timeout: TimeInterval) async throws -> SCNScene {
+        try await withCheckedThrowingContinuation { continuation in
+            let once = OnceFlag()
+            Task {
+                do {
+                    let scene = try await load(url: url)
+                    if once.fire() { continuation.resume(returning: scene) }
+                } catch {
+                    if once.fire() { continuation.resume(throwing: error) }
+                }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(timeout))
+                if once.fire() {
+                    continuation.resume(throwing: SceneLoaderError.failed("解析超过 \(Int(timeout)) 秒仍未完成，文件可能损坏或过大。"))
+                }
+            }
+        }
+    }
+
     static func load(url: URL) async throws -> SCNScene {
         let ext = url.pathExtension.lowercased()
         guard let format = ModelFormat(rawValue: ext) else { throw SceneLoaderError.unsupported(ext) }
@@ -122,5 +143,19 @@ enum GLTFInspector {
             请在导出时选择 PNG/JPG 贴图，或用 Blender 导入后重新导出 GLB。
             """)
         }
+    }
+}
+
+/// 只允许触发一次的标记（线程安全）。
+final class OnceFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func fire() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if done { return false }
+        done = true
+        return true
     }
 }

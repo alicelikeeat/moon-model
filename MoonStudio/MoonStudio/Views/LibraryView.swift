@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var favoritesOnly = false
     @State private var showImporter = false
     @State private var importing = false
+    @State private var importStatus = "正在导入…"
     @State private var errorMessage: String?
     @State private var renaming: ModelRecord?
     @State private var newName = ""
@@ -65,13 +66,14 @@ struct LibraryView: View {
             .navigationDestination(for: ModelRecord.self) { record in
                 ModelDetailView(record: record)
             }
-            .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [.item],
-                          allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls): Task { await importModels(urls) }
-                case .failure(let error): errorMessage = "文件选择失败：\(error.localizedDescription)"
-                }
+            .sheet(isPresented: $showImporter) {
+                DocumentPicker(onPick: { urls in
+                    showImporter = false
+                    Task { await importModels(urls) }
+                }, onCancel: {
+                    showImporter = false
+                })
+                .ignoresSafeArea()
             }
             .onChange(of: incoming) {
                 guard !incoming.isEmpty else { return }
@@ -82,7 +84,7 @@ struct LibraryView: View {
             }
             .overlay {
                 if importing {
-                    ProgressView("正在导入并分析…")
+                    ProgressView(importStatus)
                         .padding(24)
                         .glassEffect(.regular, in: .rect(cornerRadius: 20))
                 }
@@ -169,6 +171,7 @@ struct LibraryView: View {
     @MainActor
     private func importModels(_ urls: [URL]) async {
         importing = true
+        importStatus = "正在复制文件…"
         defer { importing = false }
         // 等文件选择器完全收起，避免错误提示被吞掉
         try? await Task.sleep(for: .milliseconds(400))
@@ -182,7 +185,9 @@ struct LibraryView: View {
         }
         for bundle in bundles {
             do {
-                let scene = try await SceneLoader.load(url: bundle.mainURL)
+                importStatus = "正在解析 \(bundle.mainURL.lastPathComponent)（\(bundle.size.fileSizeText)）…"
+                let scene = try await SceneLoader.load(url: bundle.mainURL, timeout: 120)
+                importStatus = "正在生成缩略图…"
                 let record = ModelRecord(name: bundle.mainURL.deletingPathExtension().lastPathComponent,
                                          format: bundle.format,
                                          folderName: bundle.folderName,

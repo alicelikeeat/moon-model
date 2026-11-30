@@ -36,7 +36,7 @@ final class SceneDocument {
         isLoading = true
         loadError = nil
         do {
-            let scene = try await SceneLoader.load(url: ModelStorage.currentURL(for: record))
+            let scene = try await SceneLoader.load(url: ModelStorage.currentURL(for: record), timeout: 120)
             install(scene)
         } catch {
             loadError = error.localizedDescription
