@@ -169,7 +169,7 @@ struct SceneCanvas: UIViewRepresentable {
                 let axisScreen = SIMD2<Float>(Float(s1.x - s0.x), Float(s1.y - s0.y))
                 return Manipulator.axisMove(drag: drag, axisScreen: axisScreen, axis: axis, unit: unit)
             }
-            let target = view.unprojectPoint(SCNVector3(s0.x + CGFloat(drag.x), s0.y + CGFloat(drag.y), s0.z))
+            let target = view.unprojectPoint(SCNVector3(s0.x + drag.x, s0.y + drag.y, s0.z))
             return SIMD3<Float>(Float(target.x), Float(target.y), Float(target.z)) - anchor
         }
 
