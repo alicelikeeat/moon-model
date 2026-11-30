@@ -405,38 +405,51 @@ enum GLBExporter {
             let rest = nodeList.map(\.simdTransform)
             let bakeKey = SceneQuery.overlayPrefix + "bake"
 
-            for clip in clips {
-                let duration = clip.duration
-                guard duration > 0 else { continue }
-                let frames = min(max(2, Int((duration * fps).rounded(.up)) + 1), 3000)
-                for entry in clip.entries {
-                    guard let copy = entry.player.animation.copy() as? SCNAnimation else { continue }
-                    copy.usesSceneTimeBase = true
-                    copy.repeatCount = 1
-                    copy.isRemovedOnCompletion = false
-                    copy.timeOffset = 0
-                    let temp = SCNAnimationPlayer(animation: copy)
-                    entry.node.addAnimationPlayer(temp, forKey: bakeKey)
-                    temp.play()
-                }
-                var samples = [[simd_float4x4]](repeating: [], count: nodeList.count)
-                var times: [Float] = []
-                for f in 0..<frames {
-                    let t = min(duration, Double(f) / fps)
-                    times.append(Float(t))
-                    renderer.sceneTime = t
-                    _ = renderer.snapshot(atTime: t, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
-                    for (i, node) in nodeList.enumerated() {
-                        samples[i].append(node.presentation.simdTransform)
-                    }
-                }
-                for entry in clip.entries { entry.node.removeAnimation(forKey: bakeKey) }
-                for (i, node) in nodeList.enumerated() { node.simdTransform = rest[i] }
+            // 预热：第一次渲染会编译管线、建立动画时间基准
+            renderer.sceneTime = 0
+            _ = renderer.snapshot(atTime: 0, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
 
-                if let json = animationJSON(name: clip.name, times: times, samples: samples) {
-                    animationsJSON.append(json)
+            for clip in clips {
+                guard clip.duration > 0 else { continue }
+                var json = sample(clip, renderer: renderer, bakeKey: bakeKey, rest: rest)
+                if json == nil { json = sample(clip, renderer: renderer, bakeKey: bakeKey, rest: rest) }  // 偶发首帧未生效时重试
+                print("GLBBAKE \(clip.name) channels \((json?["channels"] as? [Any])?.count ?? 0)")
+                if let json { animationsJSON.append(json) }
+            }
+        }
+
+        private func sample(_ clip: AnimationClip, renderer: SCNRenderer, bakeKey: String, rest: [simd_float4x4]) -> [String: Any]? {
+            let duration = clip.duration
+            let frames = min(max(2, Int((duration * fps).rounded(.up)) + 1), 3000)
+            for entry in clip.entries {
+                guard let copy = entry.player.animation.copy() as? SCNAnimation else { continue }
+                copy.usesSceneTimeBase = true
+                copy.repeatCount = 1
+                copy.isRemovedOnCompletion = false
+                copy.timeOffset = 0
+                let temp = SCNAnimationPlayer(animation: copy)
+                entry.node.addAnimationPlayer(temp, forKey: bakeKey)
+                temp.play()
+            }
+            // 新加的动画在下一次渲染才开始生效
+            for _ in 0..<2 {
+                renderer.sceneTime = 0
+                _ = renderer.snapshot(atTime: 0, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
+            }
+            var samples = [[simd_float4x4]](repeating: [], count: nodeList.count)
+            var times: [Float] = []
+            for f in 0..<frames {
+                let t = min(duration, Double(f) / fps)
+                times.append(Float(t))
+                renderer.sceneTime = t
+                _ = renderer.snapshot(atTime: t, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
+                for (i, node) in nodeList.enumerated() {
+                    samples[i].append(node.presentation.simdTransform)
                 }
             }
+            for entry in clip.entries { entry.node.removeAnimation(forKey: bakeKey) }
+            for (i, node) in nodeList.enumerated() { node.simdTransform = rest[i] }
+            return animationJSON(name: clip.name, times: times, samples: samples)
         }
 
         func decompose(_ m: simd_float4x4) -> (SIMD3<Float>, simd_quatf, SIMD3<Float>) {
