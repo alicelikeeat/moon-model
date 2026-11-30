@@ -112,18 +112,17 @@ struct NodeOutline: View {
                     Text("\(SceneAnalyzer.triangleCount(g).compact) 面").font(.caption).foregroundStyle(.secondary)
                 }
                 Button {
-                    node.isHidden.toggle()
-                    doc.markEdited()
+                    doc.toggleHidden(node)
                 } label: {
                     Image(systemName: node.isHidden ? "eye.slash" : "eye")
                 }
                 .buttonStyle(.borderless)
             }
             .contentShape(.rect)
-            .listRowBackground(doc.selectedNode === node ? Color.accentColor.opacity(0.18) : nil)
+            .listRowBackground(doc.isSelected(node) ? Color.accentColor.opacity(0.18) : nil)
             .onTapGesture {
-                doc.selectedNode = node
-                onEdit()
+                doc.select(node)
+                if !doc.multiSelect { onEdit() }
             }
             .swipeActions {
                 Button("删除", systemImage: "trash", role: .destructive) { doc.delete(node) }
@@ -166,8 +165,7 @@ struct TransformEditor: View {
                                                      set: { node.simdScale = SIMD3<Float>(repeating: Float($0)) }),
                                   range: 0.01...10)
                     Button("重置变换", systemImage: "arrow.counterclockwise") {
-                        node.simdTransform = matrix_identity_float4x4
-                        doc.markEdited()
+                        doc.resetTransform([node])
                     }
                 }
             }
@@ -540,7 +538,7 @@ struct ActionRow: View {
 
 struct ExportPanel: View {
     @Bindable var doc: SceneDocument
-    @State private var format: ExportFormat = .scn
+    @State private var format: ExportFormat = .glb
     @State private var exported: URL?
     @State private var error: String?
     @State private var working = false

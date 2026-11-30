@@ -54,20 +54,21 @@ enum ModelFormat: String, CaseIterable, Codable, Identifiable {
 
 /// 可导出的格式。
 enum ExportFormat: String, CaseIterable, Identifiable {
-    case usdz, scn, usda, usdc, obj, ply, stl
+    case glb, usdz, scn, usda, usdc, obj, ply, stl
 
     var id: String { rawValue }
     var displayName: String { rawValue.uppercased() }
 
     var keepsSkeleton: Bool {
         switch self {
-        case .usdz, .scn: return true
+        case .glb, .usdz, .scn: return true
         default: return false
         }
     }
 
     var detail: String {
         switch self {
+        case .glb: return "glTF 二进制：网格、PBR 材质与贴图、骨骼蒙皮、动画，可用于 Tripo / Unity / Blender / Moon Action"
         case .usdz: return "暂不可用"
         case .scn: return "SceneKit 原生存档，完整保留所有编辑"
         case .usda: return "USD 文本，便于版本管理，不含骨骼"
@@ -83,6 +84,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     /// ModelIO 在 iOS 上也不支持导出 USDZ，因此暂时关闭，编辑结果用 SCN 完整保存。
     var isAvailable: Bool {
         switch self {
+        case .glb: return true
         case .usdz: return false
         case .ply: return false   // ModelIO 导出 PLY 会生成 0 字节文件（CI 已复现）
         case .scn: return true

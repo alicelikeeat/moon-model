@@ -46,11 +46,8 @@ struct ModelDetailView: View {
         ZStack {
             StudioBackground()
             if let scene = doc.scene {
-                SceneCanvas(scene: scene, showsStatistics: showStatistics) { node in
-                    doc.selectedNode = node
-                    doc.revision += 1
-                }
-                .ignoresSafeArea()
+                SceneCanvas(scene: scene, doc: doc, showsStatistics: showStatistics)
+                    .ignoresSafeArea()
             } else if doc.isLoading {
                 ProgressView("正在加载 \(doc.record.formatRaw.uppercased())…")
                     .padding(24)
@@ -61,6 +58,11 @@ struct ModelDetailView: View {
 
             VStack {
                 statsBar
+                HStack(alignment: .top) {
+                    if doc.scene != nil { toolPalette }
+                    Spacer()
+                }
+                .padding(.horizontal)
                 Spacer()
                 selectionChip
                 dock
@@ -69,6 +71,12 @@ struct ModelDetailView: View {
         .navigationTitle(doc.record.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("撤销", systemImage: "arrow.uturn.backward") { doc.undo() }
+                    .disabled(!doc.canUndo)
+                Button("重做", systemImage: "arrow.uturn.forward") { doc.redo() }
+                    .disabled(!doc.canRedo)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("保存", systemImage: "checkmark") { doc.save() }
                     .disabled(!doc.isDirty || doc.isSaving)
@@ -142,16 +150,74 @@ struct ModelDetailView: View {
     @ViewBuilder
     private var selectionChip: some View {
         if let node = doc.selectedNode {
-            HStack(spacing: 10) {
-                Image(systemName: "cube")
-                Text(node.name ?? node.geometry?.name ?? "未命名节点").lineLimit(1)
+            HStack(spacing: 12) {
+                Image(systemName: doc.selection.count > 1 ? "square.stack.3d.up" : "cube")
+                Text(doc.selection.count > 1 ? "已选 \(doc.selection.count) 个" : (node.name ?? node.geometry?.name ?? "未命名节点"))
+                    .lineLimit(1)
                 Button { panel = .edit } label: { Image(systemName: "slider.horizontal.3") }
-                Button { doc.selectedNode = nil } label: { Image(systemName: "xmark") }
+                Button(role: .destructive) { doc.deleteSelection() } label: { Image(systemName: "trash") }
+                Button { doc.setSelection([]) } label: { Image(systemName: "xmark") }
             }
             .font(.subheadline)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .glassEffect(.regular.interactive(), in: .capsule)
             .padding(.bottom, 6)
+        }
+    }
+
+    /// 左侧竖排的手指工具：视角 / 移动 / 旋转 / 缩放，锁轴，多选。
+    private var toolPalette: some View {
+        GlassEffectContainer(spacing: 8) {
+            VStack(spacing: 8) {
+                ForEach(EditTool.allCases) { tool in
+                    Button {
+                        doc.tool = tool
+                        doc.refreshSelectionOverlay()
+                    } label: {
+                        Image(systemName: tool.icon)
+                            .font(.system(size: 17, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(doc.tool == tool ? .regular.tint(.accentColor.opacity(0.6)).interactive() : .regular.interactive(),
+                                 in: .circle)
+                    .accessibilityLabel(tool.title)
+                }
+                if doc.tool != .view {
+                    Menu {
+                        Picker("锁定轴", selection: Binding(get: { doc.axis }, set: { doc.axis = $0; doc.refreshSelectionOverlay() })) {
+                            ForEach(AxisLock.allCases) { Text($0.title).tag($0) }
+                        }
+                    } label: {
+                        Text(doc.axis == .free ? "轴" : doc.axis.title)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundStyle(axisColor)
+                            .frame(width: 44, height: 44)
+                    }
+                    .glassEffect(.regular.interactive(), in: .circle)
+                }
+                Button {
+                    doc.multiSelect.toggle()
+                } label: {
+                    Image(systemName: doc.multiSelect ? "checklist.checked" : "checklist")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(doc.multiSelect ? .regular.tint(.accentColor.opacity(0.6)).interactive() : .regular.interactive(),
+                             in: .circle)
+                .accessibilityLabel("多选")
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private var axisColor: Color {
+        switch doc.axis {
+        case .free: return .primary
+        case .x: return .red
+        case .y: return .green
+        case .z: return .blue
         }
     }
 

@@ -38,9 +38,27 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || status=$?
-          grep -vE "CoreData" build.log | grep -E -A3 "error:|Test Case|Executed|BUILD|TEST|Seraph report|STEP|FORMAT|Restarting|exception|Exception|crash|signal|Fatal|Terminating|failed|\*\*\*" || true
+          grep -vE "CoreData" build.log | grep -E -A3 "error:|Test Case|Executed|BUILD|TEST|Seraph report|STEP|FORMAT|GLBEXPORT|Restarting|exception|Exception|crash|signal|Fatal|Terminating|failed|\*\*\*" || true
           exit $status
 
+      - name: Validate exported GLB (Khronos glTF Validator)
+        run: |
+          mkdir -p exported
+          find ~/Library/Developer/CoreSimulator/Devices -type d -name glb-export -print0 \
+            | xargs -0 -I{} sh -c 'cp "{}"/*.glb exported/ 2>/dev/null || true'
+          ls -la exported
+          ls exported/*.glb >/dev/null
+          cd .github/scripts
+          npm init -y >/dev/null
+          npm install --silent gltf-validator@2.0.0-dev.3.10
+          node validate-gltf.mjs ../../exported/*.glb
+      - name: Upload exported GLB
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exported-glb
+          path: exported/*.glb
+          if-no-files-found: ignore
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -110,26 +128,4 @@ jobs:
           make_latest: true
           overwrite_files: true
           files: MoonStudio/${{ steps.pkg.outputs.name }}
-          body: |
-            ## Moon Studio ${{ steps.pkg.outputs.version }}（build ${{ steps.pkg.outputs.build }}）
-
-            未签名 IPA（Release，arm64，iOS 26+）。安装前需要自行签名：AltStore / SideStore / Sideloadly（Apple ID）、TrollStore，或用自己的证书重签。
-            Unsigned IPA (Release, arm64, iOS 26+). Sign before installing: AltStore / SideStore / Sideloadly (Apple ID), TrollStore, or re-sign with your own certificate.
-
-            ### 新功能 / What's new
-            - 支持 Tripo 等 AI 工具导出的 GLB：Draco / Meshopt 压缩、WebP 贴图
-              GLB from Tripo and other AI tools: Draco / Meshopt compression, WebP textures
-            - 支持 FBX（骨骼、蒙皮、动画、嵌入或外部贴图）和包含模型的 ZIP 包
-              FBX (bones, skinning, animation, embedded or external textures) and ZIP packages
-            - 按文件内容识别真实格式，扩展名错误也能打开
-              Detects the real format from file contents, so mislabeled files still open
-            - 换用系统原生文件选择器，修复「打开」按钮无响应；导入显示进度，失败给出具体原因
-              Native document picker fixes the unresponsive Open button; import shows progress and explains failures
-
-            ### 已知限制 / Known limitations
-            - USDZ 导出暂时关闭（iOS 26 系统 USD 库崩溃），编辑结果以 SCN 保存
-              USDZ export is disabled (crashes inside the iOS 26 system USD library); edits are saved as SCN
-            - FBX 每顶点最多 4 个骨骼影响，暂不导入表情变形（morph target）
-              FBX keeps up to 4 bone influences per vertex; morph targets are not imported yet
-
-            构建提交 / Commit: ${{ github.sha }}
+          body_path: MoonStudio/CHANGELOG.md

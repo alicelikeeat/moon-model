@@ -124,10 +124,32 @@ enum SceneQuery {
 
     /// 世界坐标包围盒（按每个网格节点的 8 个角点计算）。
     static func worldBounds(_ scene: SCNScene) -> Bounds? {
+        worldBounds(of: geometryNodes(scene))
+    }
+
+    /// 某个节点及其子节点的世界包围盒。
+    static func worldBounds(subtree root: SCNNode) -> Bounds? {
+        var nodes: [SCNNode] = []
+        root.enumerateHierarchy { n, _ in
+            if n.geometry != nil, !isOverlay(n) { nodes.append(n) }
+        }
+        return worldBounds(of: nodes)
+    }
+
+    /// 删除所有辅助显示节点（骨骼、选中框、坐标轴）。
+    static func removeOverlays(_ scene: SCNScene) {
+        var overlays: [SCNNode] = []
+        scene.rootNode.enumerateHierarchy { n, _ in
+            if let name = n.name, name.hasPrefix(overlayPrefix) { overlays.append(n) }
+        }
+        overlays.forEach { $0.removeFromParentNode() }
+    }
+
+    static func worldBounds(of geometryNodes: [SCNNode]) -> Bounds? {
         var lo = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
         var hi = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
         var found = false
-        for node in geometryNodes(scene) {
+        for node in geometryNodes {
             if node.skinner != nil, let points = skinnedPoints(node), !points.isEmpty {
                 for p in points { lo = simd_min(lo, p); hi = simd_max(hi, p) }
                 found = true

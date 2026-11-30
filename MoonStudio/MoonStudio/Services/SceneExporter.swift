@@ -17,7 +17,7 @@ enum SceneExporter {
     /// 写入 SceneKit 场景（.scn），去掉骨骼可视化等辅助节点。
     @MainActor
     static func write(_ scene: SCNScene, to url: URL) throws {
-        BoneOverlay.hide(in: scene)
+        SceneQuery.removeOverlays(scene)
         SceneOptimizer.normalizeTextureContents(scene)
         try? FileManager.default.removeItem(at: url)
         guard scene.write(to: url, options: nil, delegate: nil, progressHandler: nil) else {
@@ -35,8 +35,10 @@ enum SceneExporter {
         switch format {
         case .usdz, .scn:
             try write(scene, to: url)
+        case .glb:
+            try GLBExporter.export(scene, to: url)
         default:
-            BoneOverlay.hide(in: scene)
+            SceneQuery.removeOverlays(scene)
             try? FileManager.default.removeItem(at: url)
             let asset = MDLAsset(scnScene: scene)
             try asset.export(to: url)
@@ -70,6 +72,16 @@ enum Thumbnailer {
         scene.rootNode.addChildNode(cameraNode)
         defer { cameraNode.removeFromParentNode() }
         renderer.pointOfView = cameraNode
+
+        // 缩略图里不显示选中框、骨骼等辅助节点
+        var hiddenOverlays: [SCNNode] = []
+        scene.rootNode.enumerateHierarchy { n, _ in
+            if let name = n.name, name.hasPrefix(SceneQuery.overlayPrefix), !n.isHidden, name != cameraNode.name {
+                n.isHidden = true
+                hiddenOverlays.append(n)
+            }
+        }
+        defer { hiddenOverlays.forEach { $0.isHidden = false } }
 
         let oldBackground = scene.background.contents
         scene.background.contents = UIColor(red: 0.09, green: 0.10, blue: 0.14, alpha: 1)

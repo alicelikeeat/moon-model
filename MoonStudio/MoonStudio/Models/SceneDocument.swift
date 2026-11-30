@@ -3,6 +3,51 @@ import SceneKit
 import SwiftUI
 import simd
 
+/// 手指变换工具。
+enum EditTool: String, CaseIterable, Identifiable {
+    case view, move, rotate, scale
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .view: return "视角"
+        case .move: return "移动"
+        case .rotate: return "旋转"
+        case .scale: return "缩放"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .view: return "hand.draw"
+        case .move: return "arrow.up.and.down.and.arrow.left.and.right"
+        case .rotate: return "rotate.3d"
+        case .scale: return "arrow.up.left.and.arrow.down.right"
+        }
+    }
+}
+
+/// 变换时锁定的坐标轴（世界坐标）。
+enum AxisLock: String, CaseIterable, Identifiable {
+    case free, x, y, z
+    var id: String { rawValue }
+    var title: String { self == .free ? "自由" : rawValue.uppercased() }
+    var vector: SIMD3<Float>? {
+        switch self {
+        case .free: return nil
+        case .x: return [1, 0, 0]
+        case .y: return [0, 1, 0]
+        case .z: return [0, 0, 1]
+        }
+    }
+    var index: Int? {
+        switch self {
+        case .free: return nil
+        case .x: return 0
+        case .y: return 1
+        case .z: return 2
+        }
+    }
+}
+
 /// 打开中的模型：场景、体检报告、选中节点、骨骼姿态和保存状态。
 @MainActor
 @Observable
@@ -15,7 +60,15 @@ final class SceneDocument {
     var clips: [AnimationClip] = []
     var bones: [SCNNode] = []
     var boneTree: [BoneTreeItem] = []
-    var selectedNode: SCNNode?
+    /// 主选中节点（编辑面板显示它）。
+    var selectedNode: SCNNode? { didSet { if !isSyncingSelection { syncSelectionFromPrimary() } } }
+    /// 全部选中节点（多选时多于一个）。
+    private(set) var selection: [SCNNode] = []
+    var multiSelect = false
+    var tool: EditTool = .view
+    var axis: AxisLock = .free
+    let history = EditHistory()
+    private var isSyncingSelection = false
     var selectedBone: SCNNode? { didSet { refreshBoneOverlay() } }
     var showBones = false { didSet { refreshBoneOverlay() } }
     var isDirty = false
@@ -44,8 +97,9 @@ final class SceneDocument {
         isLoading = false
     }
 
-    private func install(_ scene: SCNScene) {
+    private func install(_ scene: SCNScene, keepHistory: Bool = false) {
         self.scene = scene
+        if !keepHistory { history.clear() }
         selectedNode = nil
         selectedBone = nil
         bones = SceneQuery.bones(scene)
@@ -69,12 +123,112 @@ final class SceneDocument {
         revision += 1
     }
 
-    /// 读写 SCNNode 属性的绑定，写入时标记为已修改。
-    func binding<T>(get: @escaping () -> T, set: @escaping (T) -> Void) -> Binding<T> {
-        Binding(
+    /// 读写 SCNNode 属性的绑定，写入时标记为已修改，并可撤销（连续拖动合并为一步）。
+    func binding<T>(_ name: String = "修改", file: String = #fileID, line: Int = #line,
+                    get: @escaping () -> T, set: @escaping (T) -> Void) -> Binding<T> {
+        let key = "\(file):\(line)"
+        return Binding(
             get: { _ = self.revision; return get() },
-            set: { value in set(value); self.markEdited() }
+            set: { value in
+                let old = get()
+                set(value)
+                self.history.record(name, key: key, undo: { set(old) }, redo: { set(value) })
+                self.markEdited()
+            }
         )
+    }
+
+    /// 执行一个可撤销的修改。
+    func perform(_ name: String, structural: Bool = false, _ redo: @escaping () -> Void, undo: @escaping () -> Void) {
+        redo()
+        history.record(name, undo: { undo(); if structural { self.refreshStructure() } },
+                       redo: { redo(); if structural { self.refreshStructure() } })
+        if structural { refreshStructure() }
+        markEdited()
+    }
+
+    var canUndo: Bool { _ = revision; return history.canUndo }
+    var canRedo: Bool { _ = revision; return history.canRedo }
+
+    func undo() {
+        if let name = history.undo() { statusMessage = "撤销：\(name)" }
+        afterHistoryChange()
+    }
+
+    func redo() {
+        if let name = history.redo() { statusMessage = "重做：\(name)" }
+        afterHistoryChange()
+    }
+
+    private func afterHistoryChange() {
+        // 被撤销的节点可能已不在场景里
+        let alive = selection.filter { $0.parent != nil }
+        setSelection(alive)
+        markEdited()
+        refreshSelectionOverlay()
+    }
+
+    /// 节点 / 骨骼 / 动画列表重建，并重新体检。
+    func refreshStructure() {
+        guard let scene else { return }
+        bones = SceneQuery.bones(scene)
+        boneTree = SkeletonInspector.tree(bones)
+        clips = AnimationLibrary.collect(scene)
+        reanalyze()
+        refreshBoneOverlay()
+    }
+
+    // MARK: - 选择
+
+    func select(_ node: SCNNode?) {
+        guard let node else {
+            if !multiSelect { setSelection([]) }
+            return
+        }
+        if multiSelect {
+            if selection.contains(where: { $0 === node }) {
+                setSelection(selection.filter { $0 !== node })
+            } else {
+                setSelection(selection + [node])
+            }
+        } else {
+            setSelection([node])
+        }
+    }
+
+    func isSelected(_ node: SCNNode) -> Bool { selection.contains { $0 === node } }
+
+    func setSelection(_ nodes: [SCNNode]) {
+        isSyncingSelection = true
+        selection = nodes
+        selectedNode = nodes.last
+        isSyncingSelection = false
+        revision += 1
+        refreshSelectionOverlay()
+    }
+
+    private func syncSelectionFromPrimary() {
+        selection = selectedNode.map { [$0] } ?? []
+        refreshSelectionOverlay()
+    }
+
+    func refreshSelectionOverlay() {
+        guard let scene else { return }
+        SelectionOverlay.show(selection, axis: tool == .view ? nil : axis, in: scene)
+    }
+
+    /// 手指拖动结束后记录一次变换（可撤销）。
+    func commitTransforms(_ nodes: [SCNNode], from start: [simd_float4x4], name: String) {
+        let end = nodes.map(\.simdTransform)
+        guard start != end else { return }
+        history.record(name, undo: {
+            for (n, t) in zip(nodes, start) { n.simdTransform = t }
+            self.refreshSelectionOverlay()
+        }, redo: {
+            for (n, t) in zip(nodes, end) { n.simdTransform = t }
+            self.refreshSelectionOverlay()
+        })
+        markEdited()
     }
 
     // MARK: - 节点
@@ -84,14 +238,40 @@ final class SceneDocument {
     }
 
     func delete(_ node: SCNNode) {
-        if selectedNode === node { selectedNode = nil }
-        node.removeFromParentNode()
-        if let scene {
-            bones = SceneQuery.bones(scene)
-            boneTree = SkeletonInspector.tree(bones)
+        guard let parent = node.parent else { return }
+        let index = parent.childNodes.firstIndex(of: node) ?? parent.childNodes.count
+        setSelection(selection.filter { $0 !== node })
+        perform("删除 \(node.name ?? "节点")", structural: true, {
+            node.removeFromParentNode()
+        }, undo: {
+            parent.insertChildNode(node, at: min(index, parent.childNodes.count))
+        })
+    }
+
+    func deleteSelection() {
+        let nodes = selection.compactMap { n -> (SCNNode, SCNNode, Int)? in
+            guard let p = n.parent else { return nil }
+            return (n, p, p.childNodes.firstIndex(of: n) ?? p.childNodes.count)
         }
-        markEdited()
-        reanalyze()
+        guard !nodes.isEmpty else { return }
+        setSelection([])
+        perform("删除 \(nodes.count) 个节点", structural: true, {
+            nodes.forEach { $0.0.removeFromParentNode() }
+        }, undo: {
+            for (n, p, i) in nodes.reversed() { p.insertChildNode(n, at: min(i, p.childNodes.count)) }
+        })
+    }
+
+    func toggleHidden(_ node: SCNNode) {
+        let was = node.isHidden
+        perform(was ? "显示" : "隐藏", { node.isHidden = !was }, undo: { node.isHidden = was })
+    }
+
+    func resetTransform(_ nodes: [SCNNode]) {
+        let start = nodes.map(\.simdTransform)
+        nodes.forEach { $0.simdTransform = matrix_identity_float4x4 }
+        commitTransforms(nodes, from: start, name: "重置变换")
+        refreshSelectionOverlay()
     }
 
     // MARK: - 骨骼
@@ -119,10 +299,13 @@ final class SceneDocument {
     }
 
     func resetPose() {
-        for bone in bones {
-            if let rest = restPose[ObjectIdentifier(bone)] { bone.simdOrientation = rest }
-        }
-        markEdited()
+        let current = bones.map { ($0, $0.simdOrientation) }
+        let rest = restPose
+        perform("重置姿态", {
+            for (bone, _) in current { if let r = rest[ObjectIdentifier(bone)] { bone.simdOrientation = r } }
+        }, undo: {
+            for (bone, q) in current { bone.simdOrientation = q }
+        })
     }
 
     static func quaternion(_ d: SIMD3<Float>) -> simd_quatf {
@@ -145,15 +328,26 @@ final class SceneDocument {
 
     func apply(_ actions: [OptimizationAction]) -> [String] {
         guard let scene else { return [] }
-        let wasShowingBones = showBones
-        BoneOverlay.hide(in: scene)
+        SceneQuery.removeOverlays(scene)
+        // 优化会替换几何和贴图：用场景快照实现撤销
+        let snapshot = try? NSKeyedArchiver.archivedData(withRootObject: scene, requiringSecureCoding: false)
         let log = SceneOptimizer.apply(actions, to: scene)
-        bones = SceneQuery.bones(scene)
-        boneTree = SkeletonInspector.tree(bones)
-        clips = AnimationLibrary.collect(scene)
+        if let snapshot {
+            history.record("AI 优化", undo: { [weak self] in
+                guard let self,
+                      let restored = try? NSKeyedUnarchiver.unarchivedObject(ofClass: SCNScene.self, from: snapshot) else { return }
+                self.install(restored, keepHistory: true)
+                self.isDirty = true
+            }, redo: { [weak self] in
+                guard let self, let current = self.scene else { return }
+                SceneQuery.removeOverlays(current)
+                _ = SceneOptimizer.apply(actions, to: current)
+                self.refreshStructure()
+            })
+        }
+        setSelection([])
         markEdited()
-        reanalyze()
-        if wasShowingBones { refreshBoneOverlay() }
+        refreshStructure()
         return log
     }
 
@@ -168,6 +362,7 @@ final class SceneDocument {
             AnimationLibrary.stopAll(scene)
             let url = ModelStorage.workingURL(for: record)
             try SceneExporter.write(scene, to: url)
+            refreshSelectionOverlay()
             record.workingFileName = ModelStorage.workingFileName
             record.updatedAt = .now
             record.fileSize = ModelStorage.fileSize(url)
