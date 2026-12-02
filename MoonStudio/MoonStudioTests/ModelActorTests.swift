@@ -188,10 +188,12 @@ final class ModelActorTests: XCTestCase {
 
         // 拖到命中帧：模型的拳头跟着出拳（刺拳是前手）
         let hands = [try XCTUnwrap(actor.binding.bones["handL"]), try XCTUnwrap(actor.binding.bones["handR"])]
-        model.playhead = 0
+        // 编辑时视口显示选中的关键帧：先选第一帧（蓄力），再选命中帧
+        model.selectKey(0)
         canvas.refresh()
         let before = hands.map(\.simdWorldPosition)
-        model.playhead = model.move.impact
+        let impactKey = model.move.keys.firstIndex { abs($0.t - model.move.impact) < 1e-6 } ?? 1
+        model.selectKey(impactKey)
         canvas.refresh()
         let after = hands.map(\.simdWorldPosition)
         let reach = max(after[0].z - before[0].z, after[1].z - before[1].z)
