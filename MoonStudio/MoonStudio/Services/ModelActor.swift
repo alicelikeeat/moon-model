@@ -280,53 +280,62 @@ final class ModelActor {
         renderer.scene = scene
         renderer.sceneTime = 0
         _ = renderer.snapshot(atTime: 0, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
-        for entry in clip.entries {
-            guard let copy = entry.player.animation.copy() as? SCNAnimation else { continue }
-            copy.usesSceneTimeBase = true
-            copy.repeatCount = 1
-            copy.isRemovedOnCompletion = false
-            copy.timeOffset = 0
-            let temp = SCNAnimationPlayer(animation: copy)
-            entry.node.addAnimationPlayer(temp, forKey: ModelActor.sampleKey)
-            temp.play()
-        }
-        for _ in 0..<2 {
-            renderer.sceneTime = 0
-            _ = renderer.snapshot(atTime: 0, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
-        }
-
         let hips = binding.bones["hips"]
         let hipsRest = hips.map { RigBinding.orientation(of: $0, in: container) }
         var times: [Double] = []
         var dense: [MoveEvaluator.Sample] = []
-        var hips0: SIMD3<Float>?
-        var yaw0: Float?
-        for f in 0..<frames {
-            let t = duration * Double(f) / Double(frames - 1)
-            renderer.sceneTime = t
-            _ = renderer.snapshot(atTime: t, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
-            // 身体朝向：髋部骨骼的前方（+Z）在水平面上的角度
-            var yaw: Float = 0
-            if let hips, let hipsRest {
-                let now = RigBinding.orientation(of: hips, in: container, presentation: true)
-                let rel = now * hipsRest.inverse
-                let fwd = rel.act(SIMD3<Float>(0, 0, 1))
-                yaw = atan2(fwd.x, fwd.z)
+        // 偶尔新加的动画在前几次离屏渲染里还没生效（采到的全是静止姿势）：检测到就重新加动画、多预热几帧再采一次
+        for attempt in 0..<3 {
+            for entry in clip.entries { entry.node.removeAnimation(forKey: ModelActor.sampleKey) }
+            times = []
+            dense = []
+            for entry in clip.entries {
+                guard let copy = entry.player.animation.copy() as? SCNAnimation else { continue }
+                copy.usesSceneTimeBase = true
+                copy.repeatCount = 1
+                copy.isRemovedOnCompletion = false
+                copy.timeOffset = 0
+                let temp = SCNAnimationPlayer(animation: copy)
+                entry.node.addAnimationPlayer(temp, forKey: ModelActor.sampleKey)
+                temp.play()
             }
-            if yaw0 == nil { yaw0 = yaw }
-            let yawQ = simd_quatf(angle: yaw - (yaw0 ?? 0), axis: [0, 1, 0])
-            let local = binding.readPose(presentation: true, yaw: yawQ)
-            var pose: [MAJoint: SIMD3<Float>] = [:]
-            for (j, q) in local { pose[j] = PoseRetargeter.euler(q) }
-            var body = SIMD3<Float>(repeating: 0)
-            if options.extractBody, let hips {
-                let p = hips.presentation.simdWorldPosition   // 临时场景世界 = 人偶 body 的父坐标（已缩放）
-                if hips0 == nil { hips0 = p }
-                body = p - hips0!
+            for _ in 0..<(2 + attempt * 4) {
+                renderer.sceneTime = 0
+                _ = renderer.snapshot(atTime: 0, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
             }
-            times.append(t)
-            dense.append(MoveEvaluator.Sample(pose: pose, body: body, rot: SIMD3(0, yaw - (yaw0 ?? 0), 0)))
+
+            var hips0: SIMD3<Float>?
+            var yaw0: Float?
+            for f in 0..<frames {
+                let t = duration * Double(f) / Double(frames - 1)
+                renderer.sceneTime = t
+                _ = renderer.snapshot(atTime: t, with: CGSize(width: 4, height: 4), antialiasingMode: .none)
+                // 身体朝向：髋部骨骼的前方（+Z）在水平面上的角度
+                var yaw: Float = 0
+                if let hips, let hipsRest {
+                    let now = RigBinding.orientation(of: hips, in: container, presentation: true)
+                    let rel = now * hipsRest.inverse
+                    let fwd = rel.act(SIMD3<Float>(0, 0, 1))
+                    yaw = atan2(fwd.x, fwd.z)
+                }
+                if yaw0 == nil { yaw0 = yaw }
+                let yawQ = simd_quatf(angle: yaw - (yaw0 ?? 0), axis: [0, 1, 0])
+                let local = binding.readPose(presentation: true, yaw: yawQ)
+                var pose: [MAJoint: SIMD3<Float>] = [:]
+                for (j, q) in local { pose[j] = PoseRetargeter.euler(q) }
+                var body = SIMD3<Float>(repeating: 0)
+                if options.extractBody, let hips {
+                    let p = hips.presentation.simdWorldPosition   // 临时场景世界 = 人偶 body 的父坐标（已缩放）
+                    if hips0 == nil { hips0 = p }
+                    body = p - hips0!
+                }
+                times.append(t)
+                dense.append(MoveEvaluator.Sample(pose: pose, body: body, rot: SIMD3(0, yaw - (yaw0 ?? 0), 0)))
+            }
+            if ModelActor.moves(dense) { break }
+            print("MODELACTOR sampling attempt \(attempt) saw no motion, retrying")
         }
+        guard ModelActor.moves(dense) else { return nil }
         dense = MotionToMove.unwrapAndSmooth(dense, radius: 0)
 
         // 命中帧：手 / 脚末端相对身体速度最快的一帧（用人偶正向运动学算）
@@ -364,6 +373,16 @@ final class ModelActor {
     }
 
     static let sampleKey = SceneQuery.overlayPrefix + "toMove"
+
+    /// 采样结果里是否有任何关节在动。
+    static func moves(_ s: [MoveEvaluator.Sample]) -> Bool {
+        guard let first = s.first else { return false }
+        for x in s.dropFirst() {
+            for (j, v) in x.pose where simd_length(v - (first.pose[j] ?? v)) > 1e-3 { return true }
+            if simd_length(x.body - first.body) > 1e-3 { return true }
+        }
+        return false
+    }
 
     /// 用人偶正向运动学找末端（拳 / 脚）相对身体最快的帧。
     static func fastestEffectorFrame(_ s: [MoveEvaluator.Sample], times: [Double]) -> Int {

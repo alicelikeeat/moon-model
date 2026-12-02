@@ -124,7 +124,7 @@ struct ModelMovesPanel: View {
             if let result = actor.makeMove(from: clip, options: o) {
                 open(result.move)
             } else {
-                loadError = "这段动画太短，无法转换。"
+                loadError = "这段动画太短，或读不到骨骼的运动，无法转换。"
             }
         }
     }
