@@ -38,7 +38,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || status=$?
-          grep -vE "CoreData" build.log | grep -E -A3 "error:|Test Case|Executed|BUILD|TEST|Seraph report|STEP|FORMAT|GLBEXPORT|GLBBAKE|Restarting|exception|Exception|crash|signal|Fatal|Terminating|failed|\*\*\*" || true
+          grep -vE "CoreData" build.log | grep -E -A3 "error:|Test Case|Executed|BUILD|TEST|Seraph report|STEP|FORMAT|GLBEXPORT|GLBBAKE|MODELACTOR|Restarting|exception|Exception|crash|signal|Fatal|Terminating|failed|\*\*\*" || true
           exit $status
 
       - name: Validate exported GLB (Khronos glTF Validator)

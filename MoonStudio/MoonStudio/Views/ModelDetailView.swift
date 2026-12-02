@@ -2,7 +2,7 @@ import SwiftUI
 import SceneKit
 
 enum DetailPanel: String, Identifiable, CaseIterable {
-    case info, edit, skeleton, animation, optimize, export
+    case info, edit, skeleton, animation, moves, optimize, export
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum DetailPanel: String, Identifiable, CaseIterable {
         case .edit: return "编辑"
         case .skeleton: return "骨骼"
         case .animation: return "动画"
+        case .moves: return "招式"
         case .optimize: return "AI 优化"
         case .export: return "导出"
         }
@@ -23,6 +24,7 @@ enum DetailPanel: String, Identifiable, CaseIterable {
         case .edit: return "slider.horizontal.3"
         case .skeleton: return "figure.stand"
         case .animation: return "play.circle"
+        case .moves: return "figure.martial.arts"
         case .optimize: return "sparkles"
         case .export: return "square.and.arrow.up"
         }
@@ -35,6 +37,7 @@ struct ModelDetailView: View {
     @State private var doc: SceneDocument
     @State private var panel: DetailPanel?
     @State private var confirmRevert = false
+    @State private var editorMove: MAMove?
 
     init(record: ModelRecord) {
         _doc = State(initialValue: SceneDocument(record: record))
@@ -103,6 +106,16 @@ struct ModelDetailView: View {
             .presentationDetents([.medium, .large])
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .presentationContentInteraction(.scrolls)
+        }
+        .fullScreenCover(item: $editorMove) { move in
+            NavigationStack {
+                MoveEditorView(move: move, preview: PreviewModelRef(record: doc.record), previewMode: .model)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("关闭", systemImage: "xmark") { editorMove = nil }
+                        }
+                    }
+            }
         }
         .confirmationDialog("丢弃所有编辑，回到导入时的原始文件？", isPresented: $confirmRevert, titleVisibility: .visible) {
             Button("还原", role: .destructive) { Task { await doc.revertToOriginal() } }
@@ -222,6 +235,7 @@ struct ModelDetailView: View {
     }
 
     private var dock: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 ForEach(DetailPanel.allCases) { item in
@@ -240,6 +254,8 @@ struct ModelDetailView: View {
             }
         }
         .padding(.horizontal)
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .padding(.bottom, 8)
     }
 
@@ -250,6 +266,15 @@ struct ModelDetailView: View {
         case .edit: EditPanel(doc: doc)
         case .skeleton: SkeletonPanel(doc: doc)
         case .animation: AnimationPanel(doc: doc)
+        case .moves:
+            ModelMovesPanel(record: doc.record) { move in
+                panel = nil
+                // 等面板收起后再全屏打开编辑器
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    editorMove = move
+                }
+            }
         case .optimize: OptimizePanel(doc: doc, profile: profile)
         case .export: ExportPanel(doc: doc)
         }

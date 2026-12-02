@@ -25,7 +25,35 @@ final class MoveEditorModel {
         }
     }
 
+    /// 预览：在导入的人形模型上同步显示招式。
+    enum PreviewMode: String, CaseIterable, Identifiable {
+        case mannequin, overlay, side, model
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .mannequin: return "只看人偶"
+            case .overlay: return "叠加"
+            case .side: return "并排"
+            case .model: return "只看模型"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .mannequin: return "figure.stand"
+            case .overlay: return "square.on.square"
+            case .side: return "rectangle.split.2x1"
+            case .model: return "person.fill"
+            }
+        }
+    }
+
     var move: MAMove
+    var previewModel: PreviewModelRef?
+    var previewMode: PreviewMode = .mannequin
+    var previewLoading = false
+    var previewError: String?
+    /// 模型上匹配到的关节数（最多 10）
+    var previewMapped = 0
     var selectedKey: Int? = 0
     var selectedJoint: MAJoint?
     var playhead: Double = 0

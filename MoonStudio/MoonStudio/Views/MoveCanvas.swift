@@ -34,12 +34,14 @@ struct MoveCanvas: UIViewRepresentable {
         view.addGestureRecognizer(pan)
         c.posePan = pan
         c.linkCameraGestures()
+        c.updatePreview()
         c.refresh()
         return view
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
         context.coordinator.linkCameraGestures()
+        context.coordinator.updatePreview()
         context.coordinator.refresh()
     }
 
@@ -49,6 +51,8 @@ struct MoveCanvas: UIViewRepresentable {
         let scene = SCNScene()
         let mannequin = Mannequin()
         let dummy = TargetDummy()
+        private(set) var actor: ModelActor?
+        private var actorURL: URL?
         let cameraNode = SCNNode()
         weak var view: SCNView?
         weak var posePan: UIPanGestureRecognizer?
@@ -112,9 +116,60 @@ struct MoveCanvas: UIViewRepresentable {
             }
         }
 
+        // MARK: 模型预览
+
+        /// 加载 / 切换 / 移除预览模型，并按显示模式摆放。
+        func updatePreview() {
+            let want = model.previewModel
+            if want?.url != actorURL {
+                actorURL = want?.url
+                actor?.anchor.removeFromParentNode()
+                actor = nil
+                model.previewMapped = 0
+                if let want {
+                    model.previewLoading = true
+                    Task { @MainActor in
+                        do {
+                            let a = try await ModelActor.load(url: want.url, name: want.name)
+                            guard self.actorURL == want.url else { return }
+                            self.actor = a
+                            self.scene.rootNode.addChildNode(a.anchor)
+                            self.model.previewMapped = a.mappedJoints.count
+                            self.model.previewLoading = false
+                            self.applyPreviewMode()
+                            self.refresh()
+                        } catch {
+                            guard self.actorURL == want.url else { return }
+                            self.model.previewLoading = false
+                            self.model.previewError = error.localizedDescription
+                            self.model.previewModel = nil
+                            self.model.previewMode = .mannequin
+                            self.actorURL = nil
+                            self.applyPreviewMode()
+                        }
+                    }
+                }
+            }
+            applyPreviewMode()
+        }
+
+        private func applyPreviewMode() {
+            let mode = actor == nil ? .mannequin : model.previewMode
+            actor?.anchor.isHidden = mode == .mannequin
+            switch mode {
+            case .mannequin: mannequin.setBodyOpacity(1)
+            case .overlay: mannequin.setBodyOpacity(0.22)
+            case .side: mannequin.setBodyOpacity(1)
+            case .model: mannequin.setBodyOpacity(0)
+            }
+            // 并排：模型站在人偶右侧（人偶的右 = -X），靶子仍在正前方
+            actor?.offset = mode == .side ? SIMD3(-1.25, 0, 0) : .zero
+        }
+
         func refresh() {
             let sample = model.currentSample()
             mannequin.apply(sample)
+            actor?.follow(mannequin)
             mannequin.highlight(model.selectedJoint)
             dummy.mannequin.root.isHidden = !model.showDummy
             if model.isPlaying {
@@ -145,7 +200,14 @@ struct MoveCanvas: UIViewRepresentable {
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let view else { return }
             let hits = view.hitTest(g.location(in: view), options: [.searchMode: SCNHitTestSearchMode.all.rawValue])
-            let joint = hits.lazy.compactMap { Mannequin.joint(fromHandle: $0.node) }.first
+            var joint = hits.lazy.compactMap { Mannequin.joint(fromHandle: $0.node) }.first
+            // 点在模型身上：选离点击位置最近的关节
+            if joint == nil, let actor, !actor.anchor.isHidden, let hit = hits.first(where: { actor.contains($0.node) }) {
+                let world = hit.simdWorldCoordinates
+                if let j = actor.nearestJoint(to: world) {
+                    joint = j
+                }
+            }
             model.selectedJoint = joint
             if joint != nil { model.tool = .joint }
             model.revision += 1

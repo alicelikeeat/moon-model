@@ -167,6 +167,16 @@ final class Mannequin {
         apply(MoveEvaluator.Sample(pose: pose, body: offset, rot: rot))
     }
 
+    /// 身体外观：1 = 正常，0.25 = 半透明（叠加模型时），0 = 隐藏身体只留关节球（只看模型）。
+    func setBodyOpacity(_ a: CGFloat) {
+        root.enumerateHierarchy { n, _ in
+            guard n.geometry != nil, !(n.name?.hasPrefix(Mannequin.jointPrefix) ?? false) else { return }
+            n.opacity = a
+            n.isHidden = a <= 0.001
+            n.geometry?.materials.forEach { $0.writesToDepthBuffer = a >= 0.999 }
+        }
+    }
+
     var fistWorldL: SIMD3<Float> { fistL.presentation.simdWorldPosition }
     var fistWorldR: SIMD3<Float> { fistR.presentation.simdWorldPosition }
 }

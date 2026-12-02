@@ -3,6 +3,24 @@
 未签名 IPA（Release，arm64，iOS 26+）。安装前需要自行签名：AltStore / SideStore / Sideloadly（Apple ID）、TrollStore，或用自己的证书重签。
 Unsigned IPA (Release, arm64, iOS 26+). Sign before installing: AltStore / SideStore / Sideloadly (Apple ID), TrollStore, or re-sign with your own certificate.
 
+## 1.4.0
+
+### 模型 × 招式：边看模型边做动作 / Moves on your own models
+- 招式编辑器右上角「在模型上看」：从资料库选一个人形模型，招式实时套到模型骨骼上（Mixamo、Tripo 自动绑骨、AccuRIG、VRM、Blender 命名）
+  "View on model" in the move editor: pick a humanoid model from your library and the move drives its skeleton live (Mixamo, Tripo auto-rig, AccuRIG, VRM, Blender naming)
+- 四种显示：只看人偶 / 叠加（半透明人偶 + 模型，精确对关节）/ 并排（左人偶右模型）/ 只看模型（直接点模型的胳膊、腿选关节）
+  Four views: mannequin only / overlay (ghost mannequin on the model) / side by side / model only (tap the model's limbs to pick joints)
+- 拖时间轴、改关键帧、播放、慢放，模型同步；效果与 Moon Action 里给角色换上这个模型一致
+  Scrubbing, editing, playback and slow motion all update the model; same retargeting as Moon Action
+- 模型详情页新增「招式」：在这个模型上播放全部 83 个 Moon Action 招式和你自己的招式
+  New Moves panel on every model: play all 83 Moon Action moves and your own moves on it
+- 模型自带动画 → 招式：逐帧读取骨骼，换算成 10 个关节，自动找命中帧、精简关键帧，可选打击 / 终结技 / 待机 / 胜利
+  Model animation → move: bones are sampled frame by frame, converted to the 10 joints, impact found and keys reduced; choose strike / finisher / idle / victory
+- 没有骨骼的模型（例如 Tripo 直接生成的 GLB）会给出明确提示：先自动绑骨再导入
+  Models without a skeleton (e.g. raw Tripo GLBs) get a clear message: rig them first
+- 导入的模型按骨骼真实尺寸对齐人偶髋高，FBX 的 cm / m 单位差异自动处理
+  Models are scaled to the mannequin's hip height from their posed skeleton; FBX cm/m mismatches handled
+
 ## 1.3.0
 
 ### 打击动作编辑器 / Strike move editor

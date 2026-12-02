@@ -7,10 +7,19 @@ struct MoveEditorView: View {
     @State private var showInspector = true
     @State private var exportURL: URL?
     @State private var error: String?
+    @State private var showModelPicker = false
     var onSaved: () -> Void = {}
 
-    init(move: MAMove, onSaved: @escaping () -> Void = {}) {
-        _model = State(initialValue: MoveEditorModel(move: move))
+    /// - Parameters:
+    ///   - preview: 打开时就在这个模型上预览（从模型详情页进入时）
+    init(move: MAMove, preview: PreviewModelRef? = nil, previewMode: MoveEditorModel.PreviewMode = .overlay,
+         onSaved: @escaping () -> Void = {}) {
+        let m = MoveEditorModel(move: move)
+        if let preview {
+            m.previewModel = preview
+            m.previewMode = previewMode
+        }
+        _model = State(initialValue: m)
         self.onSaved = onSaved
     }
 
@@ -20,6 +29,9 @@ struct MoveEditorView: View {
                 MoveCanvas(model: model)
                     .ignoresSafeArea(edges: .horizontal)
                 toolColumn.padding(10)
+                previewBar
+                    .frame(maxWidth: .infinity, alignment: .topTrailing)
+                    .padding(10)
             }
             MoveTimeline(model: model)
                 .padding(.horizontal, 12)
@@ -61,6 +73,18 @@ struct MoveEditorView: View {
             .padding(24)
             .presentationDetents([.medium])
         }
+        .sheet(isPresented: $showModelPicker) {
+            PreviewModelPicker(current: model.previewModel) { ref in
+                model.previewModel = ref
+                if ref != nil, model.previewMode == .mannequin { model.previewMode = .overlay }
+                if ref == nil { model.previewMode = .mannequin }
+                model.revision += 1
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .alert("无法在模型上预览", isPresented: Binding(get: { model.previewError != nil }, set: { if !$0 { model.previewError = nil } })) {
+            Button("好", role: .cancel) { model.previewError = nil }
+        } message: { Text(model.previewError ?? "") }
         .alert("无法导出", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("好", role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
@@ -82,6 +106,43 @@ struct MoveEditorView: View {
     private struct ExportItem: Identifiable {
         let url: URL
         var id: String { url.path }
+    }
+
+    /// 右上角：预览模型 + 显示模式。
+    private var previewBar: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                if model.previewLoading {
+                    ProgressView().controlSize(.small).frame(width: 42, height: 42)
+                        .glassEffect(.regular, in: .circle)
+                } else if model.previewModel != nil {
+                    Menu {
+                        Picker("显示", selection: $model.previewMode) {
+                            ForEach(MoveEditorModel.PreviewMode.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+                        }
+                        if model.previewMapped < MAJoint.allCases.count {
+                            Text("模型匹配到 \(model.previewMapped)/\(MAJoint.allCases.count) 个关节")
+                        }
+                    } label: {
+                        Image(systemName: model.previewMode.icon).font(.system(size: 16, weight: .semibold)).frame(width: 42, height: 42)
+                    }
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("显示方式")
+                }
+                Button {
+                    showModelPicker = true
+                } label: {
+                    Label(model.previewModel?.name ?? "在模型上看", systemImage: "person.crop.square")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(height: 42)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(model.previewModel != nil ? .regular.tint(.accentColor.opacity(0.5)).interactive() : .regular.interactive(),
+                             in: .capsule)
+            }
+        }
     }
 
     private var toolColumn: some View {
