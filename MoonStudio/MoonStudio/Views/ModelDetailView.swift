@@ -268,7 +268,7 @@ struct ModelDetailView: View {
         case .animation: AnimationPanel(doc: doc)
         case .moves:
             ModelMovesPanel(record: doc.record) { move in
-                panel = nil
+                self.panel = nil
                 // 等面板收起后再全屏打开编辑器
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(350))
